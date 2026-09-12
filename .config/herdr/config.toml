@@ -1,0 +1,6 @@
+onboarding = false
+
+[keys]
+prefix = "ctrl+s"
+settings = "prefix+comma"
+split_horizontal = "prefix+s"

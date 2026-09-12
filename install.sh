@@ -3,9 +3,11 @@
 dotfiles_base="$(cd $(dirname "$0") && pwd)"
 
 mkdir -p ~/.config/git
+mkdir -p ~/.config/herdr
 mkdir -p ~/.config/memo
 mkdir -p ~/.vim/colors
 ln -snfv $dotfiles_base/.config/git/ignore ~/.config/git/ignore
+ln -snfv $dotfiles_base/.config/herdr/config.toml ~/.config/herdr/config.toml
 ln -snfv $dotfiles_base/.config/memo/config.toml ~/.config/memo/config.toml
 ln -snfv $dotfiles_base/.config/starship.toml ~/.config/starship.toml
 ln -snfv $dotfiles_base/.gemrc ~/.gemrc
