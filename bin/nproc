@@ -1,0 +1,3 @@
+#!/bin/sh
+# macOS has no nproc; emulate it with sysctl.
+exec sysctl -n hw.ncpu
