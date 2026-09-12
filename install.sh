@@ -25,8 +25,6 @@ ln -snfv $dotfiles_base/.zshrc ~/.zshrc
 if [[ `uname -a` =~ Darwin ]]; then
   ln -snfv $dotfiles_base/.config/ghostty/config ~/.config/ghostty/config
   ln -snfv $dotfiles_base/.zshrc.macos ~/.zshrc.local
-  ln -snfv $dotfiles_base/alacritty.toml ~/.alacritty.toml
-  ln -snfv $dotfiles_base/alacritty.macos.toml ~/.alacritty.macos.toml
   sudo ln -snfv /usr/local/share/git-core/contrib/diff-highlight/diff-highlight /usr/local/bin/diff-highlight
 fi
 
