@@ -120,6 +120,13 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   fi
 fi
 
+# Install vim-plug & plugins
+if [ ! -f ~/.vim/autoload/plug.vim ]; then
+  curl -fLo ~/.vim/autoload/plug.vim --create-dirs \
+    https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+fi
+vim -es -N -u ~/.vimrc -i NONE -c 'PlugInstall --sync' -c 'qa'
+
 # Clone or pull zsh plugins
 mkdir -p ~/.zsh.d/plugins
 if [ -d ~/.zsh.d/plugins/zsh-autosuggestions ]; then
