@@ -26,6 +26,7 @@ if [[ `uname -a` =~ Darwin ]]; then
   ln -snfv $dotfiles_base/.config/ghostty/config ~/.config/ghostty/config
   ln -snfv $dotfiles_base/.zshrc.macos ~/.zshrc.local
   sudo ln -snfv /opt/homebrew/opt/git/share/git-core/contrib/diff-highlight/diff-highlight ~/.local/bin/diff-highlight
+  ln -snfv $dotfiles_base/bin/nproc ~/.local/bin/nproc
 fi
 
 # for WSL
