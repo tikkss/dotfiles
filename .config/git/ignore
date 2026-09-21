@@ -41,6 +41,7 @@ Thumbs.db
 
 # My config #
 #############
+.claude/settings.local.json
 .idea/
 .vagrant/
 
