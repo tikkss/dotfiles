@@ -1,8 +1,0 @@
-onboarding = false
-
-[keys]
-next_workspace = "prefix+shift+j"
-prefix = "ctrl+s"
-previous_workspace = "prefix+shift+k"
-settings = "prefix+comma"
-split_horizontal = "prefix+s"
