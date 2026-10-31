@@ -92,6 +92,18 @@ source ~/.zsh.d/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 # Functions
 # ---
 
+# Ctrl+z switches between the shell and the suspended job
+function toggle-job() {
+  if [[ -z "$BUFFER" ]]; then
+    BUFFER=" fg"
+    zle accept-line
+  else
+    zle push-input
+  fi
+}
+zle -N toggle-job
+bindkey "^z" toggle-job
+
 function ghq-fzf() {
   local selected_repo=$(ghq list | fzf --query="$LBUFFER")
 
