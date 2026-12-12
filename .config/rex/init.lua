@@ -48,3 +48,32 @@ bind("w", "session.switch")
 -- Misc
 bind("shift+;", "client.palette.toggle") -- :
 bind("shift+/", "client.find.open") -- ?
+
+-- Claude Code: type /restart into every idle session that runs an older
+-- version than the installed one. A floating pane shows what happened to
+-- each, and closes on any key.
+rex.action{
+  name = "restart_claude_sessions",
+  title = "Restart Claude Code Sessions",
+  description = "Type /restart into every idle Claude Code pane that an installed update has not reached",
+  keywords = "claude update restart don",
+  run = function(ctx)
+    local script = "~/don/bin/don restart-all; read -s -k 1 '?\n(press any key to close)'"
+    -- Closing the floating pane would leave the focus on some other pane of
+    -- the tab, so give it back to the pane it came from first.
+    if ctx.block_id then
+      script = script .. "; rex focus -s " .. ctx.session_id .. " " .. ctx.block_id
+    end
+    local layer, err = rex.session.new_layer{
+      session_id = ctx.session_id,
+      bounds = { 0.05, 0.15, 0.9, 0.5 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        options = { command = { "zsh", "-ic", script } },
+      },
+    }
+    if layer == nil then error(err, 0) end
+    return layer
+  end,
+}
