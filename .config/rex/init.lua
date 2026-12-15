@@ -49,31 +49,58 @@ bind("w", "session.switch")
 bind("shift+;", "client.palette.toggle") -- :
 bind("shift+/", "client.find.open") -- ?
 
--- Claude Code: type /restart into every idle session that runs an older
--- version than the installed one. A floating pane shows what happened to
--- each, and closes on any key.
+-- Claude Code: pick idle sessions that run an older version than the
+-- installed one, and type /restart into them.
+local terminal = "com.superlogical.terminal"
+
+-- The version a pane's Claude Code runs, or nil when it is not waiting with
+-- an empty input box.
+local function waiting_claude_version(pane)
+  local status = rex.block.call(terminal, "program_status", pane) or {}
+  local claude = (status.records or {})[1] or {}
+  if claude.app ~= "claude-code" or (claude.state ~= "idle" and claude.state ~= "done") then return end
+  -- Rex keeps the last status after Claude Code has exited.
+  if rex.block.call(terminal, "process", pane).last_exit then return end
+  local screen = rex.block.call(terminal, "format", {
+    session_id = pane.session_id, block_id = pane.block_id, format = "vt", trim = true,
+  }).content
+  -- Hints and suggested prompts are dim. Drop them, so that only text the
+  -- user typed is left after the prompt mark (and its no-break space).
+  screen = screen:gsub("\27%[2m.-\27%[0m", ""):gsub("\27%[[%d;]*m", "")
+  if screen:find("\n❯[\194\160 ]*\r?\n") then return claude.owner.name end
+end
+
 rex.action{
   name = "restart_claude_sessions",
   title = "Restart Claude Code Sessions",
-  description = "Type /restart into every idle Claude Code pane that an installed update has not reached",
-  keywords = "claude update restart don",
-  run = function(ctx)
-    local script = "~/don/bin/don restart-all; read -s -k 1 '?\n(press any key to close)'"
-    -- Closing the floating pane would leave the focus on some other pane of
-    -- the tab, so give it back to the pane it came from first.
-    if ctx.block_id then
-      script = script .. "; rex focus -s " .. ctx.session_id .. " " .. ctx.block_id
+  description = "Type /restart into idle Claude Code panes that an installed update has not reached",
+  keywords = "claude update restart",
+  run = function()
+    -- The server's PATH does not have claude.
+    local claude = os.getenv("HOME") .. "/.local/bin/claude"
+    local installed = rex.exec({ claude, "--version" }).stdout:match("^[%d.]+")
+    local items = {}
+    for _, session in ipairs(rex.call("session.list").sessions) do
+      local id = session.session_id
+      local tabs = {}
+      for _, window in ipairs(rex.session.view{ session_id = id }.windows) do
+        tabs[window.window_id] = window.label
+      end
+      for _, block in ipairs(rex.session.list_blocks{ session_id = id }.blocks) do
+        local pane = { session_id = id, block_id = block.block_id }
+        local version = block.creator_name == terminal and waiting_claude_version(pane)
+        if version and version ~= installed then
+          items[#items + 1] = { id = rex.json.encode(pane), title = tabs[block.window_id], detail = version, selected = true }
+        end
+      end
     end
-    local layer, err = rex.session.new_layer{
-      session_id = ctx.session_id,
-      bounds = { 0.05, 0.15, 0.9, 0.5 },
-      focus = true,
-      layout = rex.layout.block{
-        flavor = "com.superlogical.terminal.shell",
-        options = { command = { "zsh", "-ic", script } },
-      },
-    }
-    if layer == nil then error(err, 0) end
-    return layer
+    if #items == 0 then error("no waiting Claude Code session is older than " .. installed, 0) end
+    local chosen = rex.ui.pick{ title = "Restart on " .. installed, items = items, multiple = true }
+    for _, id in ipairs(chosen or {}) do
+      local pane = rex.json.decode(id)
+      pane.data = "/restart\r"
+      rex.block.call(terminal, "write", pane)
+    end
+    return chosen
   end,
 }
