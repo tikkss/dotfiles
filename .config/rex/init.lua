@@ -70,15 +70,26 @@ local function waiting_claude_version(pane)
   if screen:find("\n❯[\194\160 ]*\r?\n") then return claude.owner.name end
 end
 
+-- The newest Claude Code installed on the pane's machine, which may not be
+-- the machine this action runs on.
+local function installed_claude_version(pane)
+  local function sort_key(version) return (version:gsub("%d+", function(n) return ("%09d"):format(n) end)) end
+  local versions = rex.block.call(terminal, "list_dir", {
+    session_id = pane.session_id, block_id = pane.block_id, path = "~/.local/share/claude/versions", files = true,
+  }).entries
+  local newest = "0"
+  for _, entry in ipairs(versions or {}) do
+    if sort_key(entry.name) > sort_key(newest) then newest = entry.name end
+  end
+  return newest
+end
+
 rex.action{
   name = "restart_claude_sessions",
   title = "Restart Claude Code Sessions",
   description = "Type /restart into idle Claude Code panes that an installed update has not reached",
   keywords = "claude update restart",
   run = function()
-    -- The server's PATH does not have claude.
-    local claude = os.getenv("HOME") .. "/.local/bin/claude"
-    local installed = rex.exec({ claude, "--version" }).stdout:match("^[%d.]+")
     local items = {}
     for _, session in ipairs(rex.call("session.list").sessions) do
       local id = session.session_id
@@ -89,13 +100,16 @@ rex.action{
       for _, block in ipairs(rex.session.list_blocks{ session_id = id }.blocks) do
         local pane = { session_id = id, block_id = block.block_id }
         local version = block.creator_name == terminal and waiting_claude_version(pane)
+        local installed = version and installed_claude_version(pane)
         if version and version ~= installed then
-          items[#items + 1] = { id = rex.json.encode(pane), title = tabs[block.window_id], detail = version, selected = true }
+          items[#items + 1] = {
+            id = rex.json.encode(pane), title = tabs[block.window_id], detail = version .. " -> " .. installed, selected = true,
+          }
         end
       end
     end
-    if #items == 0 then error("no waiting Claude Code session is older than " .. installed, 0) end
-    local chosen = rex.ui.pick{ title = "Restart on " .. installed, items = items, multiple = true }
+    if #items == 0 then error("no waiting Claude Code session is outdated", 0) end
+    local chosen = rex.ui.pick{ title = "Restart Claude Code", items = items, multiple = true }
     for _, id in ipairs(chosen or {}) do
       local pane = rex.json.decode(id)
       pane.data = "/restart\r"
