@@ -109,7 +109,7 @@ rex.action{
       end
     end
     if #items == 0 then error("no waiting Claude Code session is outdated", 0) end
-    local chosen = rex.ui.pick{ title = "Restart Claude Code", items = items, multiple = true }
+    local chosen = rex.ui.pick{ title = "Restart Claude Code", confirm = "Restart", items = items, multiple = true }
     for _, id in ipairs(chosen or {}) do
       local pane = rex.json.decode(id)
       pane.data = "/restart\r"
