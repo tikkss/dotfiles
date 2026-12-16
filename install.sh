@@ -9,7 +9,6 @@ mkdir -p ~/.config/rex
 mkdir -p ~/.vim/colors
 ln -snfv $dotfiles_base/.config/git/ignore ~/.config/git/ignore
 ln -snfv $dotfiles_base/.config/memo/config.toml ~/.config/memo/config.toml
-ln -snfv $dotfiles_base/.config/rex/init.lua ~/.config/rex/init.lua
 ln -snfv $dotfiles_base/.config/starship.toml ~/.config/starship.toml
 ln -snfv $dotfiles_base/.gemrc ~/.gemrc
 ln -snfv $dotfiles_base/.gitconfig ~/.gitconfig
@@ -24,6 +23,7 @@ ln -snfv $dotfiles_base/.zshrc ~/.zshrc
 # for Mac
 if [[ `uname -a` =~ Darwin ]]; then
   ln -snfv $dotfiles_base/.config/ghostty/config ~/.config/ghostty/config
+  ln -snfv $dotfiles_base/.config/rex/init.lua ~/.config/rex/init.lua
   ln -snfv $dotfiles_base/.zshrc.macos ~/.zshrc.local
   sudo ln -snfv /opt/homebrew/opt/git/share/git-core/contrib/diff-highlight/diff-highlight ~/.local/bin/diff-highlight
   ln -snfv $dotfiles_base/bin/nproc ~/.local/bin/nproc
@@ -35,6 +35,7 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   appdata="$(wslpath -u $(wslvar APPDATA))"
 
   mkdir -p $appdata/alacritty
+  mkdir -p $appdata/rex
   mkdir -p $userprofile/.config/git
   mkdir -p $userprofile/.config/memo
   mkdir -p $userprofile/.keyhac
@@ -44,6 +45,7 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   ln -nfv $dotfiles_base/.config/git/ignore $userprofile/.config/git/ignore
   ln -snfv $dotfiles_base/.config/memo/config.wsl.toml ~/.config/memo/config.toml
   ln -nfv $dotfiles_base/.config/memo/config.toml $userprofile/.config/memo/config.toml
+  ln -nfv $dotfiles_base/.config/rex/init.lua $appdata/rex/
   ln -nfv $dotfiles_base/.gitconfig $userprofile/.gitconfig
   ln -nfv $dotfiles_base/.ideavimrc $userprofile/.ideavimrc
   ln -nfv $dotfiles_base/.keyhac/config.py $userprofile/.keyhac/config.py
