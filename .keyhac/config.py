@@ -26,6 +26,7 @@ def configure(keymap):
         def vim_escape():
             ime_off()
             with keymap.get_input_context() as ctx:
+                ctx.send_key("U-LCtrl") # Workaround: Release Ctrl first to avoid Ctrl+Esc (Start menu)
                 ctx.send_key("Esc")
 
     # Global bindings
@@ -35,7 +36,7 @@ def configure(keymap):
         keymap_global[ "W-Z" ] = keymap.reload_config
 
         # Escape bindings
-        keymap_global[ "O-LCtrl" ] = "Esc"
+        keymap_global[ "O-LCtrl" ] = "U-LCtrl", "Esc" # Workaround: Release Ctrl first to avoid Ctrl+Esc (Start menu)
 
         # IME bindings
         keymap_global[ "LAlt" ] = "(235)" # Workaround: Deactivate focused menu when press only alt key
