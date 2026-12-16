@@ -40,7 +40,6 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   mkdir -p $userprofile/.keyhac
   ln -nfv $dotfiles_base/alacritty.toml $appdata/alacritty/
   ln -nfv $dotfiles_base/alacritty.windows.toml $appdata/alacritty/
-  ln -nfv $dotfiles_base/.config/appdata/Keyhac/config.py $appdata/Keyhac/config.py
   ln -nfv $dotfiles_base/.config/appdata/WindowsTerminal/settings.json $appdata/../Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
   ln -nfv $dotfiles_base/.config/git/ignore $userprofile/.config/git/ignore
   ln -snfv $dotfiles_base/.config/memo/config.wsl.toml ~/.config/memo/config.toml
