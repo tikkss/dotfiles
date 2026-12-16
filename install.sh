@@ -37,6 +37,7 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   mkdir -p $appdata/alacritty
   mkdir -p $userprofile/.config/git
   mkdir -p $userprofile/.config/memo
+  mkdir -p $userprofile/.keyhac
   ln -nfv $dotfiles_base/alacritty.toml $appdata/alacritty/
   ln -nfv $dotfiles_base/alacritty.windows.toml $appdata/alacritty/
   ln -nfv $dotfiles_base/.config/appdata/Keyhac/config.py $appdata/Keyhac/config.py
@@ -46,6 +47,7 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   ln -nfv $dotfiles_base/.config/memo/config.toml $userprofile/.config/memo/config.toml
   ln -nfv $dotfiles_base/.gitconfig $userprofile/.gitconfig
   ln -nfv $dotfiles_base/.ideavimrc $userprofile/.ideavimrc
+  ln -nfv $dotfiles_base/.keyhac/config.py $userprofile/.keyhac/config.py
   ln -snfv $dotfiles_base/.zshrc.wsl ~/.zshrc.local
 
   # Build & link diff-highlight
