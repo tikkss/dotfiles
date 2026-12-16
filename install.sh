@@ -9,6 +9,7 @@ mkdir -p ~/.config/rex
 mkdir -p ~/.vim/colors
 ln -snfv $dotfiles_base/.config/git/ignore ~/.config/git/ignore
 ln -snfv $dotfiles_base/.config/memo/config.toml ~/.config/memo/config.toml
+ln -snfv $dotfiles_base/.config/nvim ~/.config/nvim
 ln -snfv $dotfiles_base/.config/starship.toml ~/.config/starship.toml
 ln -snfv $dotfiles_base/.gemrc ~/.gemrc
 ln -snfv $dotfiles_base/.gitconfig ~/.gitconfig
