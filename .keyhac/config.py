@@ -123,13 +123,15 @@ def configure(keymap):
         keymap_vim = keymap.define_keytable(
             custom_condition_func=activate_if([
               "Code",
+              "WindowsTerminal",
+              "Zed",
               "cmd",
               "gvim",
+              "jetbrains_client64",
               "mintty",
               "powershell",
+              "rexapp",
               "rubymine64",
-              "WindowsTerminal",
-              "alacritty",
             ])
         )
         keymap_vim[ "O-LCtrl" ] = vim_escape
@@ -140,14 +142,16 @@ def configure(keymap):
         keymap_meta = keymap.define_keytable(
             custom_condition_func=activate_if([
               "Code",
+              "WindowsTerminal",
+              "Zed",
               "cmd",
+              "devenv",
               "gvim",
+              "jetbrains_client64",
               "mintty",
               "powershell",
+              "rexapp",
               "rubymine64",
-              "WindowsTerminal",
-              "alacritty",
-              "devenv",
             ])
         )
         keymap_meta[ "W-B" ] = "LAlt-B"
@@ -158,14 +162,16 @@ def configure(keymap):
         keymap_mac_like = keymap.define_keytable(
             custom_condition_func=activate_unless([
               "Code",
+              "WindowsTerminal",
+              "Zed",
               "cmd",
+              "devenv",
               "gvim",
+              "jetbrains_client64",
               "mintty",
               "powershell",
+              "rexapp",
               "rubymine64",
-              "WindowsTerminal",
-              "alacritty",
-              "devenv",
             ])
         )
 
@@ -180,13 +186,13 @@ def configure(keymap):
     if 1:
         keymap_mac_like = keymap.define_keytable(
             custom_condition_func=activate_unless([
+              "WindowsTerminal",
               "cmd",
+              "devenv",
               "gvim",
               "mintty",
               "powershell",
-              "WindowsTerminal",
-              "alacritty",
-              "devenv",
+              "rexapp",
             ])
         )
 
