@@ -97,8 +97,10 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   # Install zoxide
   curl -sS https://webinstall.dev/zoxide | bash
 
-  # Clone & install fzf
-  if [ ! -d ~/.fzf ]; then
+  # Clone or pull fzf
+  if [ -d ~/.fzf ]; then
+    cd ~/.fzf && git pull && ./install --bin
+  else
     git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
     ~/.fzf/install --all
   fi
