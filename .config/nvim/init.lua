@@ -65,7 +65,11 @@ local function go_to_file()
       .. git .. "check-ignore -v --stdin | grep -v -e '[*].*\t' -e '/$' | cut -f2",
     file_icon_padding = ' ', -- Rex draws an icon larger before a normal space
     formatter = 'path.filename_first',
-    fzf_opts = { ['--ignore-case'] = true, ['--tiebreak'] = 'begin,length' },
+    fzf_opts = {
+      ['--ignore-case'] = true,
+      ['--scheme'] = false, -- The default "path" sometimes overrides --tiebreak
+      ['--tiebreak'] = 'begin,length',
+    },
     git_icons = false, -- "git status" is slow on a Windows drive
     line_query = function(query) -- Open "name:line" at the line
       if query == '' then
