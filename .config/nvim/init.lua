@@ -25,10 +25,12 @@ end
 -- Go to file like RubyMine
 vim.keymap.set('n', '<M-S-o>', function()
   require('fzf-lua').git_files({
-    cmd = 'git -c core.quotepath=off ls-files -co --exclude-standard',
+    -- List tracked files first, because finding untracked files is slow on a Windows drive
+    cmd = 'git -c core.quotepath=off ls-files -c; git -c core.quotepath=off ls-files -o --exclude-standard',
     file_icon_padding = ' ', -- Rex draws an icon larger before a normal space
     formatter = 'path.filename_first',
     fzf_opts = { ['--ignore-case'] = true, ['--tiebreak'] = 'begin,length' },
+    git_icons = false, -- "git status" is slow on a Windows drive
     line_query = true,
     winopts = { preview = { hidden = true } },
   })
