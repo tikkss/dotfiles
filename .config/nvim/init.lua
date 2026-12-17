@@ -3,6 +3,8 @@ vim.pack.add({
   'https://github.com/nvim-tree/nvim-web-devicons',
 })
 
+vim.cmd.colorscheme('railscasts')
+
 vim.o.colorcolumn = '+1' -- Only shown when 'textwidth' is set (e.g. gitcommit)
 vim.o.expandtab = true
 vim.o.number = true
