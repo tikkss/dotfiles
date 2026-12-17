@@ -56,9 +56,13 @@ local function select_query(window)
   end, id)
 end
 local function go_to_file()
+  local git = 'git -c core.quotepath=off '
   require('fzf-lua').git_files({
-    -- List tracked files first, because finding untracked files is slow on a Windows drive
-    cmd = 'git -c core.quotepath=off ls-files -c; git -c core.quotepath=off ls-files -o --exclude-standard',
+    -- List tracked files first, because finding untracked files is slow on a Windows drive.
+    -- The last command lists files ignored by name like config/database.yml, not by a wildcard like *.o.
+    cmd = git .. 'ls-files -c; ' .. git .. 'ls-files -o --exclude-standard; '
+      .. git .. 'ls-files -o -i --exclude-standard --directory | '
+      .. git .. "check-ignore -v --stdin | grep -v -e '[*].*\t' -e '/$' | cut -f2",
     file_icon_padding = ' ', -- Rex draws an icon larger before a normal space
     formatter = 'path.filename_first',
     fzf_opts = { ['--ignore-case'] = true, ['--tiebreak'] = 'begin,length' },
