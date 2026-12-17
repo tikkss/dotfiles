@@ -84,3 +84,16 @@ local function go_to_file()
 end
 vim.keymap.set('n', '<M-S-o>', go_to_file)
 vim.keymap.set('n', '<D-S-o>', go_to_file) -- Command+Shift+O on Mac
+
+-- Find in files like RubyMine
+local function find_in_files()
+  require('fzf-lua').live_grep({
+    cmd = 'git -c core.quotepath=off grep --untracked -I --line-number --column --color=always'
+      .. ' --ignore-case --fixed-strings -e',
+    file_icon_padding = ' ',
+    resume = true,
+    winopts = { on_create = select_query, preview = { layout = 'vertical' } },
+  })
+end
+vim.keymap.set('n', '<M-S-f>', find_in_files)
+vim.keymap.set('n', '<D-S-f>', find_in_files) -- Command+Shift+F on Mac
