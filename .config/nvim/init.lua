@@ -10,17 +10,12 @@ vim.o.shiftwidth = 2
 vim.o.tabstop = 2
 vim.o.wrap = false
 
--- Copy yanked text to the system clipboard
-if vim.fn.has('wsl') == 1 then
-  -- The default tools may wait for the X server of WSLg
-  vim.api.nvim_create_autocmd('TextYankPost', {
-    callback = function()
-      vim.fn.system('clip.exe', vim.fn.getreg('"'))
-    end,
-  })
-else
-  vim.o.clipboard = 'unnamed'
-end
+-- Copy yanked text to the clipboard through the terminal, which also works on a remote host
+vim.api.nvim_create_autocmd('TextYankPost', {
+  callback = function()
+    require('vim.ui.clipboard.osc52').copy('+')({ vim.fn.getreg('"') })
+  end,
+})
 
 -- Split window
 vim.keymap.set('n', 'ss', '<Cmd>split<CR><C-w>w')
