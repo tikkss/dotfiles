@@ -78,3 +78,4 @@ local function go_to_file()
   })
 end
 vim.keymap.set('n', '<M-S-o>', go_to_file)
+vim.keymap.set('n', '<D-S-o>', go_to_file) -- Command+Shift+O on Mac
