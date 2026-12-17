@@ -91,6 +91,13 @@ local function find_in_files()
     cmd = 'git -c core.quotepath=off grep --untracked -I --line-number --column --color=always'
       .. ' --ignore-case --fixed-strings -e',
     file_icon_padding = ' ',
+    fn_transform_cmd = function(query, cmd) -- "path:app/models" in the query limits where to search
+      local before, path, after = (' ' .. query .. ' '):match('^(.-) path:(%S+) (.*)$')
+      local text = path and vim.trim(before .. ' ' .. after) or ''
+      if text ~= '' then
+        return cmd .. vim.fn.shellescape(text) .. ' -- ' .. vim.fn.shellescape(path .. '*'), text
+      end
+    end,
     resume = true,
     winopts = { on_create = select_query, preview = { layout = 'vertical' } },
   })
