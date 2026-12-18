@@ -64,6 +64,9 @@ if [[ `uname -a` =~ Linux && `uname -a` =~ (M|m)icrosoft ]]; then
   # Install ghq
   go install github.com/x-motemen/ghq@latest
 
+  # Install lazygit
+  go install github.com/jesseduffield/lazygit@latest
+
   # Install mattn/memo
   go install github.com/mattn/memo@latest
 
