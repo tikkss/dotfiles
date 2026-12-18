@@ -104,3 +104,115 @@ local function find_in_files()
 end
 vim.keymap.set('n', '<M-S-f>', find_in_files)
 vim.keymap.set('n', '<D-S-f>', find_in_files) -- Command+Shift+F on Mac
+
+-- Go to declaration or usages like RubyMine.
+-- Sorbet finds them. It needs no Ruby and no gems, and starts when it is first asked.
+local fresh_clients = {} -- Sorbet clients that know the files as they are now
+vim.api.nvim_create_autocmd({ 'FocusGained', 'VimResume' }, {
+  callback = function() -- Something else may have changed files, like "git switch"
+    fresh_clients = {}
+  end,
+})
+vim.lsp.config('sorbet', {
+  cmd = { 'sorbet', '--lsp', '--disable-watchman', '--typed=true', '--ignore=/node_modules,/vendor', '.' },
+  filetypes = { 'ruby' },
+  handlers = { ['textDocument/publishDiagnostics'] = function() end }, -- Too many in code without types
+  root_markers = { '.git' },
+  workspace_required = true,
+})
+local files = {} -- Keep old names, so that Sorbet also learns about deleted files
+local function start_sorbet()
+  if vim.bo.filetype ~= 'ruby' or not vim.fs.root(0, '.git') or vim.fn.executable('sorbet') == 0 then
+    return
+  end
+  vim.lsp.enable('sorbet') -- From now on, Sorbet also learns what is typed in every Ruby buffer
+  local client
+  vim.wait(5000, function()
+    client = vim.lsp.get_clients({ bufnr = 0, name = 'sorbet' })[1]
+    return client ~= nil
+  end, 10)
+  if not client then
+    return
+  end
+  if not fresh_clients[client.id] then
+    -- Ask Sorbet to check the files again. It reads only the changed ones.
+    -- Watchman would send this message, but that is one more tool.
+    local result = vim.system({ 'git', '-c', 'core.quotepath=off', 'ls-files', '*.rb' }, { cwd = client.root_dir }):wait()
+    for file in result.stdout:gmatch('[^\n]+') do
+      files[file] = true
+    end
+    local params = { version = '', clock = '', is_fresh_instance = false, files = vim.tbl_keys(files) }
+    client:notify('sorbet/watchmanFileChange', params)
+    fresh_clients[client.id] = true
+  end
+  return client
+end
+local function ask_sorbet(method)
+  local client = start_sorbet()
+  if not client then
+    return {}
+  end
+  local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+  params.context = { includeDeclaration = false }
+  local response = client:request_sync('textDocument/' .. method, params, 5000)
+  local locations = response and response.result or {}
+  if locations[1] and vim.startswith(locations[1].uri, 'https:') then
+    return {}, true -- Part of Ruby
+  end
+  return vim.lsp.util.locations_to_items(locations, client.offset_encoding)
+end
+local function grep_declarations(name)
+  local pattern = ([=[^\s*((\w+ )?def (self\.)?NAME\b|(class|module) (\w+::)*NAME\b|(?=[A-Z])NAME\s*=[^=~>]|]=]
+    .. [=[(scope|delegate|define_method|alias_method|attr_\w+|belongs_to|has_\w+)[ (]+(:\w+, *)*:NAME\b)]=]):gsub('NAME', name)
+  local result = vim.system({ 'git', 'grep', '--untracked', '-n', '-P', pattern, '--', '*.rb' }):wait()
+  return vim.fn.getqflist({ lines = vim.split(result.stdout, '\n', { trimempty = true }), efm = '%f:%l:%m' }).items
+end
+local function open(title, name, items)
+  vim.fn.setqflist({}, ' ', { title = title .. ': ' .. name, items = items })
+  if #items == 0 then
+    vim.notify(title .. ' not found: ' .. name)
+  elseif #items == 1 then
+    vim.cmd.cfirst()
+  else
+    local winopts = { title = ' ' .. title .. ' ', preview = { layout = 'vertical' } }
+    require('fzf-lua').quickfix({ file_icon_padding = ' ', winopts = winopts })
+  end
+end
+local go_to_declaration_or_usages
+local function go_to_initialize()
+  if vim.fn.search([[\k\+\.new\>]], 'b', vim.fn.line('.')) > 0 then
+    go_to_declaration_or_usages() -- Go to the class
+  else
+    vim.cmd("normal! m'") -- Come back with Ctrl+O
+    vim.fn.search([[^\s*def ]], 'bc')
+    vim.fn.search([[^ \{,]] .. vim.fn.indent('.') - 1 .. [[}class \zs\u]], 'b')
+  end
+  local indent = vim.fn.getline('.'):match('^( *)class ')
+  if indent then
+    local last_line = vim.fn.search('^' .. indent .. [[end\>]], 'nW')
+    vim.fn.search('^' .. indent .. [[  def \zsinitialize\>]], '', last_line)
+  end
+end
+function go_to_declaration_or_usages()
+  local name = vim.fn.expand('<cword>')
+  local items, is_ruby = ask_sorbet('definition')
+  if #items == 0 and name == 'new' then -- Sorbet does not know "new(...)" and a class without "initialize"
+    return go_to_initialize()
+  elseif is_ruby then
+    return vim.notify('Part of Ruby: ' .. name)
+  elseif #items == 0 then
+    items = grep_declarations(name)
+  end
+  local function is_here(item)
+    return item.filename == vim.api.nvim_buf_get_name(0) and item.lnum == vim.fn.line('.')
+  end
+  if vim.iter(items):any(is_here) then
+    return open('Usages', name, vim.iter(ask_sorbet('references')):filter(function(item) return not is_here(item) end):totable())
+  end
+  for _, item in ipairs(items) do -- Put the cursor on the name, not on "def"
+    item.col = vim.fn.match(item.text, [[\<\(]] .. name .. [[\|initialize\)\>]]) + 1
+  end
+  open('Declarations', name, items)
+end
+vim.keymap.set('n', '<M-b>', go_to_declaration_or_usages)
+vim.keymap.set('n', '<D-b>', go_to_declaration_or_usages) -- Command+B on Mac
