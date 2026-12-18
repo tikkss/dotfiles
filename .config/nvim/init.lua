@@ -9,6 +9,7 @@ vim.o.colorcolumn = '+1' -- Only shown when 'textwidth' is set (e.g. gitcommit)
 vim.o.expandtab = true
 vim.o.number = true
 vim.o.shiftwidth = 2
+vim.o.signcolumn = 'yes' -- Keep room for the signs of changed lines, so that the text does not move
 vim.o.tabstop = 2
 vim.o.wrap = false
 
@@ -297,3 +298,45 @@ local function show_changes()
   })
 end
 vim.keymap.set('n', 'sg', show_changes)
+
+-- Mark the lines changed since the last commit, on the left
+local committed = {} -- The text of each buffer at the last commit
+local changes = vim.api.nvim_create_namespace('changes')
+local timer = assert(vim.uv.new_timer())
+vim.api.nvim_set_hl(0, 'Added', { fg = '#A5C160' }) -- The green, blue and red of railscasts
+vim.api.nvim_set_hl(0, 'Changed', { fg = '#6D9CBD' })
+vim.api.nvim_set_hl(0, 'Removed', { fg = '#DA4938' })
+local function mark_changes(buffer)
+  if not vim.api.nvim_buf_is_valid(buffer) then
+    return
+  end
+  vim.api.nvim_buf_clear_namespace(buffer, changes, 0, -1)
+  local now = table.concat(vim.api.nvim_buf_get_lines(buffer, 0, -1, false), '\n') .. '\n'
+  for _, hunk in ipairs(vim.text.diff(committed[buffer] or now, now, { result_type = 'indices' })) do
+    local _, removed, start, added = unpack(hunk)
+    local sign = added == 0 and { '▁', 'Removed' } or removed == 0 and { '█', 'Added' } or { '█', 'Changed' }
+    for line = math.max(start, 1), math.max(start, 1) + math.max(added, 1) - 1 do
+      vim.api.nvim_buf_set_extmark(buffer, changes, line - 1, 0, { sign_hl_group = sign[2], sign_text = sign[1] })
+    end
+  end
+end
+vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'FileChangedShellPost', 'FocusGained' }, {
+  callback = function(args) -- Read the text at the last commit again, because a commit may have been made
+    local file = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(args.buf))
+    if not file or vim.bo[args.buf].buftype ~= '' then
+      return
+    end
+    local show = { 'git', '-C', vim.fs.dirname(file), 'show', 'HEAD:./' .. vim.fs.basename(file) }
+    vim.system(show, {}, vim.schedule_wrap(function(result)
+      committed[args.buf] = result.code == 0 and result.stdout or nil
+      mark_changes(args.buf)
+    end))
+  end,
+})
+vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
+  callback = function(args) -- Wait until typing stops for a moment
+    timer:start(100, 0, vim.schedule_wrap(function()
+      mark_changes(args.buf)
+    end))
+  end,
+})
