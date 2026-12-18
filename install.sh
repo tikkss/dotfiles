@@ -133,6 +133,24 @@ if [ ! -f ~/.vim/autoload/plug.vim ]; then
 fi
 vim -es -N -u ~/.vimrc -i NONE -c 'PlugInstall --sync' -c 'qa'
 
+# Install Sorbet, which nvim uses to read Ruby code
+if [[ `uname -a` =~ Darwin ]]; then
+  sorbet_file=darwin-arm64.sorbet
+  sorbet_sha256=baa8126c0c993bb38a32e2ea5cebc4a4d70394440eb35362b2cac91c534380b0
+else
+  sorbet_file=linux-x86_64.sorbet
+  sorbet_sha256=e7256cc5e056b25f6fa710600ef73f55b45cd4b22d41c833e2153f99f0501ca7
+fi
+mkdir -p ~/.local/bin
+curl -fsSL -o ~/.local/bin/sorbet.download \
+  https://github.com/sorbet/sorbet/releases/download/0.6.13735.20261201145927-075179fec/$sorbet_file
+if echo "$sorbet_sha256  $HOME/.local/bin/sorbet.download" | shasum -a 256 -c; then
+  chmod +x ~/.local/bin/sorbet.download
+  mv ~/.local/bin/sorbet.download ~/.local/bin/sorbet
+else
+  rm -f ~/.local/bin/sorbet.download
+fi
+
 # Clone or pull zsh plugins
 mkdir -p ~/.zsh.d/plugins
 if [ -d ~/.zsh.d/plugins/zsh-autosuggestions ]; then
