@@ -278,3 +278,22 @@ function go_to_declaration_or_usages()
 end
 vim.keymap.set('n', '<M-b>', go_to_declaration_or_usages)
 vim.keymap.set('n', '<D-b>', go_to_declaration_or_usages) -- Command+B on Mac
+
+-- Show changed files with their diff, to read what an agent wrote
+local function show_changes()
+  require('fzf-lua').git_status({
+    actions = {
+      ['ctrl-x'] = false, -- The default throws the changes of the file away
+      ['enter'] = function(selected, opts) -- Open the file at its first changed line
+        require('fzf-lua').actions.file_edit(selected, opts)
+        local file = vim.api.nvim_buf_get_name(0)
+        local diff = vim.fn.system({ 'git', '-C', vim.fs.dirname(file), 'diff', '-U0', 'HEAD', '--', file })
+        vim.fn.cursor(math.max(tonumber(diff:match('\n@@ %S+ %+(%d+)')) or 1, 1), 1)
+        vim.cmd('normal! zz')
+      end,
+    },
+    cwd = vim.fs.root(0, '.git'), -- The checkout of this file, which may be a worktree
+    file_icon_padding = ' ',
+  })
+end
+vim.keymap.set('n', 'sg', show_changes)
