@@ -169,9 +169,16 @@ local function ask_sorbet(method)
   local response = client:request_sync('textDocument/' .. method, params, 5000)
   local locations = response and response.result or {}
   if locations[1] and vim.startswith(locations[1].uri, 'https:') then
-    return {}, true -- Part of Ruby
+    -- Part of Ruby. Sorbet tells which one, like "# File.open:" or "# class File"
+    local hover = client:request_sync('textDocument/hover', params, 5000)
+    return {}, hover and hover.result and hover.result.contents.value:match('\n# ([^\n]+)') or ''
   end
   return vim.lsp.util.locations_to_items(locations, client.offset_encoding)
+end
+local function grep(root, pattern, ...)
+  local command = { 'git', 'grep', '--untracked', '-n', '-P', pattern, '--', ... }
+  local lines = vim.system(command, { cwd = root }):wait().stdout:gsub('[^\n]+', root .. '/%0')
+  return vim.split(lines, '\n', { trimempty = true })
 end
 local function grep_declarations(name)
   local root = vim.fs.root(0, '.git') -- Search the checkout of this file, which may be a worktree
@@ -180,9 +187,42 @@ local function grep_declarations(name)
   end
   local pattern = ([=[^\s*((\w+ )?def (self\.)?NAME\b|(class|module) (\w+::)*NAME\b|(?=[A-Z])NAME\s*=[^=~>]|]=]
     .. [=[(scope|delegate|define_method|alias_method|attr_\w+|belongs_to|has_\w+)[ (]+(:\w+, *)*:NAME\b)]=]):gsub('NAME', name)
-  local command = { 'git', 'grep', '--untracked', '-n', '-P', pattern, '--', '*.rb' }
-  local lines = vim.system(command, { cwd = root }):wait().stdout:gsub('[^\n]+', root .. '/%0')
-  return vim.fn.getqflist({ lines = vim.split(lines, '\n', { trimempty = true }), efm = '%f:%l:%m' }).items
+  return vim.fn.getqflist({ lines = grep(root, pattern, '*.rb'), efm = '%f:%l:%m' }).items
+end
+-- Find a part of Ruby, like "File.open" or "class File", in ruby/ruby cloned with ghq
+local ruby_root
+local grep_ruby
+function grep_ruby(part)
+  ruby_root = ruby_root or vim.fn.executable('ghq') == 1 and vim.fn.systemlist({ 'ghq', 'list', '-p', '-e', 'ruby/ruby' })[1]
+  local owner, name = part:match('^([%w_:]+)[.#]([^ :(]+)')
+  owner = owner or part:match('^%l+ ([%w_:]+)')
+  if not ruby_root or not owner then
+    return {}
+  end
+  local class = owner:match('[%w_]+$') -- "HTTP" for "Net::HTTP"
+  -- C registers a method of File with "rb_cFile", and one of OpenSSL::X509::Store with "cX509Store"
+  local pattern = name and [[rb_define_\w+\([a-z_]*VARIABLE, *"\QNAME\E"|^\s*def (\w+\.)?\QNAME\E(?![\w?!=.])]]
+    or [[rb_define_(class|module)\w*\(.*"CLASS"|^\s*(class|module) (\w+::)*CLASS(?![\w:])]]
+  if class == 'Kernel' then
+    pattern = pattern .. [[|rb_define_global_function\("\QNAME\E"]]
+  end
+  pattern = pattern:gsub('VARIABLE', (owner:gsub('([%w_]+)::', '(%1)?'))):gsub('CLASS', class):gsub('NAME', function() return name end)
+  local lines = grep(ruby_root, pattern, '*.c', '*.rb', ':!*test*', ':!*spec*', ':!*vendor*', ':!benchmark', ':!sample', ':!tool')
+  -- Ruby code defines Net::HTTP in "net/http.rb", but a method of Kernel anywhere
+  local file = '/' .. owner:gsub('::', '/'):lower() .. '.rb'
+  local of_owner = vim.tbl_filter(function(line)
+    local path = line:match('^[^:]+'):lower():gsub('[_-]', ''):gsub('builtin', '')
+    return path:find('%.c$') or vim.endswith(path, file) or class == 'Kernel'
+  end, lines)
+  if name and #of_owner == 0 then -- Show the class, because the method name alone finds too much
+    return grep_ruby('class ' .. owner)
+  end
+  lines = #of_owner > 0 and of_owner or lines
+  for index, line in ipairs(lines) do -- Go on from where C registers the method to the C function
+    local c_function = line:match('rb_define.-",%s*([%w_]+)')
+    lines[index] = c_function and grep(ruby_root, '^' .. c_function .. [[\(]], '*.c')[1] or line
+  end
+  return vim.fn.getqflist({ lines = lines, efm = '%f:%l:%m' }).items
 end
 local function open(title, name, items)
   vim.fn.setqflist({}, ' ', { title = title .. ': ' .. name, items = items })
@@ -212,11 +252,16 @@ local function go_to_initialize()
 end
 function go_to_declaration_or_usages()
   local name = vim.fn.expand('<cword>')
-  local items, is_ruby = ask_sorbet('definition')
-  if #items == 0 and name == 'new' then -- Sorbet does not know "new(...)" and a class without "initialize"
+  local items, part_of_ruby = ask_sorbet('definition')
+  -- For "new", only when the class itself is a part of Ruby, not when a class here inherits "initialize"
+  local class = vim.fn.getline('.'):sub(1, vim.fn.col('.')):match('([%w_]+)%.n?e?w?$') or ' '
+  if part_of_ruby and (name ~= 'new' or part_of_ruby:find(class .. '[.#]')) then
+    items = grep_ruby(part_of_ruby)
+    if #items == 0 then
+      return vim.notify('Part of Ruby: ' .. name)
+    end
+  elseif name == 'new' and #items == 0 then -- Sorbet does not know "new(...)" and a class without "initialize"
     return go_to_initialize()
-  elseif is_ruby then
-    return vim.notify('Part of Ruby: ' .. name)
   elseif #items == 0 then
     items = grep_declarations(name)
   end
