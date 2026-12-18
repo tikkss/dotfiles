@@ -118,3 +118,23 @@ rex.action{
     return chosen
   end,
 }
+
+-- lazygit: open it in a popup, in the directory of the focused pane
+rex.action{
+  name = "lazygit",
+  title = "Open lazygit",
+  run = function(ctx)
+    local process = rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = ctx.block_id }) or {}
+    local _, err = rex.session.new_layer{
+      bounds = { 0.05, 0.05, 0.9, 0.9 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = terminal .. ".shell",
+        -- An interactive shell, so that lazygit gets EDITOR from ~/.zshrc
+        options = { command = { "zsh", "-ic", "lazygit" }, cwd = (process.foreground or {}).cwd },
+      },
+    }
+    if err ~= nil then error(err, 0) end
+  end,
+}
+bind("g", "lazygit")
