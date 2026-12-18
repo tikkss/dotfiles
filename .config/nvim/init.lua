@@ -114,7 +114,19 @@ vim.api.nvim_create_autocmd({ 'FocusGained', 'VimResume' }, {
   end,
 })
 vim.lsp.config('sorbet', {
-  cmd = { 'sorbet', '--lsp', '--disable-watchman', '--typed=true', '--ignore=/node_modules,/vendor', '.' },
+  cmd = function(dispatchers, config)
+    local root = vim.uv.fs_realpath(config.root_dir)
+    local ignore = '--ignore=/node_modules,/vendor'
+    -- Do not read other worktrees inside this checkout, like .claude/worktrees/NAME
+    local worktrees = vim.system({ 'git', 'worktree', 'list', '--porcelain' }, { cwd = root }):wait().stdout
+    for path in ('\n' .. worktrees):gmatch('\nworktree ([^\n]+)') do
+      if vim.startswith(path, root .. '/') then
+        ignore = ignore .. ',' .. path:sub(#root + 1)
+      end
+    end
+    local command = { 'sorbet', '--lsp', '--disable-watchman', '--typed=true', ignore, '.' }
+    return vim.lsp.rpc.start(command, dispatchers, { cwd = root })
+  end,
   filetypes = { 'ruby' },
   handlers = { ['textDocument/publishDiagnostics'] = function() end }, -- Too many in code without types
   root_markers = { '.git' },
@@ -162,10 +174,15 @@ local function ask_sorbet(method)
   return vim.lsp.util.locations_to_items(locations, client.offset_encoding)
 end
 local function grep_declarations(name)
+  local root = vim.fs.root(0, '.git') -- Search the checkout of this file, which may be a worktree
+  if not root then
+    return {}
+  end
   local pattern = ([=[^\s*((\w+ )?def (self\.)?NAME\b|(class|module) (\w+::)*NAME\b|(?=[A-Z])NAME\s*=[^=~>]|]=]
     .. [=[(scope|delegate|define_method|alias_method|attr_\w+|belongs_to|has_\w+)[ (]+(:\w+, *)*:NAME\b)]=]):gsub('NAME', name)
-  local result = vim.system({ 'git', 'grep', '--untracked', '-n', '-P', pattern, '--', '*.rb' }):wait()
-  return vim.fn.getqflist({ lines = vim.split(result.stdout, '\n', { trimempty = true }), efm = '%f:%l:%m' }).items
+  local command = { 'git', 'grep', '--untracked', '-n', '-P', pattern, '--', '*.rb' }
+  local lines = vim.system(command, { cwd = root }):wait().stdout:gsub('[^\n]+', root .. '/%0')
+  return vim.fn.getqflist({ lines = vim.split(lines, '\n', { trimempty = true }), efm = '%f:%l:%m' }).items
 end
 local function open(title, name, items)
   vim.fn.setqflist({}, ' ', { title = title .. ': ' .. name, items = items })
