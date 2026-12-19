@@ -302,6 +302,7 @@ vim.keymap.set('n', 'sg', show_changes)
 -- Mark the lines changed since the last commit, on the left
 local committed = {} -- The text of each buffer at the last commit
 local changes = vim.api.nvim_create_namespace('changes')
+local overlay = false -- Show the lines of the last commit too, like a diff
 local timer = assert(vim.uv.new_timer())
 vim.api.nvim_set_hl(0, 'Added', { fg = '#A5C160' }) -- The green, blue and red of railscasts
 vim.api.nvim_set_hl(0, 'Changed', { fg = '#6D9CBD' })
@@ -313,20 +314,36 @@ local function mark_changes(buffer)
   vim.api.nvim_buf_clear_namespace(buffer, changes, 0, -1)
   local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
   local now = table.concat(lines, '\n') .. '\n'
+  local old = vim.split(committed[buffer] or now, '\n')
   local cursor = buffer == vim.api.nvim_get_current_buf() and vim.fn.line('.') or #lines
   -- "linematch" tells changed lines from new lines that are next to them
   for _, hunk in ipairs(vim.text.diff(committed[buffer] or now, now, { linematch = 40, result_type = 'indices' })) do
-    local _, removed, start, added = unpack(hunk)
+    local from, removed, start, added = unpack(hunk)
     -- A new line next to the same line, like a blank one, can be either of them. Take the one at the cursor
     while removed == 0 and cursor < start and lines[start - 1] == lines[start + added - 1] do
       start = start - 1
     end
     local sign = added == 0 and { '▁', 'Removed' } or removed == 0 and { '█', 'Added' } or { '█', 'Changed' }
     for line = math.max(start, 1), math.max(start, 1) + math.max(added, 1) - 1 do
-      vim.api.nvim_buf_set_extmark(buffer, changes, line - 1, 0, { sign_hl_group = sign[2], sign_text = sign[1] })
+      local line_hl = overlay and added > 0 and 'DiffAdd' or nil
+      local mark = { line_hl_group = line_hl, sign_hl_group = sign[2], sign_text = sign[1] }
+      vim.api.nvim_buf_set_extmark(buffer, changes, line - 1, 0, mark)
+    end
+    if overlay and removed > 0 then
+      local gone = {}
+      for line = from, from + removed - 1 do
+        gone[#gone + 1] = { { old[line], 'DiffDelete' } }
+      end
+      local above = added > 0 or start == 0 -- Lines that are only removed were below this line
+      local mark = { virt_lines = gone, virt_lines_above = above }
+      vim.api.nvim_buf_set_extmark(buffer, changes, math.max(start, 1) - 1, 0, mark)
     end
   end
 end
+vim.keymap.set('n', 'sd', function()
+  overlay = not overlay
+  mark_changes(vim.api.nvim_get_current_buf())
+end)
 vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'FileChangedShellPost', 'FocusGained' }, {
   callback = function(args) -- Read the text at the last commit again, because a commit may have been made
     local file = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(args.buf))
