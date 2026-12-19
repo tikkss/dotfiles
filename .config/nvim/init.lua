@@ -13,6 +13,13 @@ vim.o.signcolumn = 'yes' -- Keep room for the signs of changed lines, so that th
 vim.o.tabstop = 2
 vim.o.wrap = false
 
+-- Keep the history of each project apart: jumps, marks, commands, searches and registers.
+-- A project is the checkout where nvim starts. "nvim -i" still chooses the file.
+local project = vim.fs.root(vim.fn.getcwd(), '.git')
+if project and vim.o.shadafile == '' then
+  vim.o.shadafile = vim.fn.stdpath('state') .. '/shada/' .. project:gsub('/', '%%') .. '.shada'
+end
+
 -- Copy yanked text to the clipboard through the terminal, which also works on a remote host
 vim.api.nvim_create_autocmd('TextYankPost', {
   callback = function()
