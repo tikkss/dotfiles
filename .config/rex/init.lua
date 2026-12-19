@@ -44,6 +44,8 @@ rex.bind("resize/q", "client.mode.exit")
 
 -- Session
 bind("w", "session.switch")
+-- Instead of the built-in Activity. The action is defined at the bottom.
+rex.bind("cmd+.", "switch_activity")
 
 -- Misc
 bind("shift+;", "client.palette.toggle") -- :
@@ -116,5 +118,61 @@ rex.action{
       rex.block.call(terminal, "write", pane)
     end
     return chosen
+  end,
+}
+
+-- Activity: pick another tab to go to: blocked ones first, then unread done
+-- ones, then working ones, so that enter right after opening goes to the
+-- tab that waits for me. Remove this and the cmd+. binding once the
+-- built-in Activity opens on that tab by itself.
+
+-- Rex does not tell which done panes are unread, so guess. An app asks for a
+-- pane's size when it shows the pane, so a request newer than the status
+-- means seen. A status that came while I was on the tab has no newer request,
+-- so switch_activity also remembers the statuses of the tab it is run on.
+local read = {}
+local function seen(pane, status)
+  if read[pane.block_id] == status.updated_at then return true end
+  for _, size in ipairs(rex.block.call(terminal, "size", pane).desired or {}) do
+    if size.updated_at > status.updated_at then return true end
+  end
+end
+
+rex.action{
+  name = "switch_activity",
+  title = "Switch Activity…",
+  description = "Go to another tab that is blocked, done and unread, or working",
+  keywords = "activity next blocked done unread",
+  run = function(ctx)
+    local rank = { blocked = 1, done = 2, working = 3 }
+    local items, tabs = {}, {}
+    for _, session in ipairs(rex.call("session.list").sessions) do
+      local id = session.session_id
+      local windows = {}
+      for _, window in ipairs(rex.session.view{ session_id = id }.windows) do
+        windows[window.window_id] = window
+      end
+      for _, block in ipairs(rex.session.list_blocks{ session_id = id }.blocks) do
+        local pane = { session_id = id, block_id = block.block_id }
+        local window = windows[block.window_id]
+        local status = ((rex.block.call(terminal, "program_status", pane) or {}).records or {})[1] or {}
+        local state = window and status.state -- a detached pane has no tab to go to
+        if state and window.focused_block_id == ctx.block_id then
+          read[pane.block_id] = status.updated_at
+        elseif state == "blocked" or state == "working" or (state == "done" and not seen(pane, status)) then
+          tabs[pane.block_id] = { session_id = id, window_id = window.window_id }
+          items[#items + 1] = {
+            id = pane.block_id, detail = state, subtitle = session.label,
+            title = (state == "done" and "⏺ " or "") .. window.label,
+          }
+        end
+      end
+    end
+    table.sort(items, function(a, b)
+      if a.detail ~= b.detail then return rank[a.detail] < rank[b.detail] end
+      return a.title < b.title
+    end)
+    local chosen = rex.ui.pick{ title = "Activity", items = items }
+    if chosen then rex.client.queue("session.select", tabs[chosen]) end
   end,
 }
