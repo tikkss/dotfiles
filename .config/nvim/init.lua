@@ -311,9 +311,16 @@ local function mark_changes(buffer)
     return
   end
   vim.api.nvim_buf_clear_namespace(buffer, changes, 0, -1)
-  local now = table.concat(vim.api.nvim_buf_get_lines(buffer, 0, -1, false), '\n') .. '\n'
-  for _, hunk in ipairs(vim.text.diff(committed[buffer] or now, now, { result_type = 'indices' })) do
+  local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
+  local now = table.concat(lines, '\n') .. '\n'
+  local cursor = buffer == vim.api.nvim_get_current_buf() and vim.fn.line('.') or #lines
+  -- "linematch" tells changed lines from new lines that are next to them
+  for _, hunk in ipairs(vim.text.diff(committed[buffer] or now, now, { linematch = 40, result_type = 'indices' })) do
     local _, removed, start, added = unpack(hunk)
+    -- A new line next to the same line, like a blank one, can be either of them. Take the one at the cursor
+    while removed == 0 and cursor < start and lines[start - 1] == lines[start + added - 1] do
+      start = start - 1
+    end
     local sign = added == 0 and { '▁', 'Removed' } or removed == 0 and { '█', 'Added' } or { '█', 'Changed' }
     for line = math.max(start, 1), math.max(start, 1) + math.max(added, 1) - 1 do
       vim.api.nvim_buf_set_extmark(buffer, changes, line - 1, 0, { sign_hl_group = sign[2], sign_text = sign[1] })
