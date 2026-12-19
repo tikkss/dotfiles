@@ -50,6 +50,8 @@ rex.bind("cmd+.", "switch_activity")
 -- Misc
 bind("shift+;", "client.palette.toggle") -- :
 bind("shift+/", "client.find.open") -- ?
+-- Leave cmd+r to nvim, which runs the last tests again. The default refreshes the sessions.
+rex.unbind("cmd+r")
 
 -- Claude Code: pick idle sessions that run an older version than the
 -- installed one, and type /restart into them.
