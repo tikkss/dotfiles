@@ -364,3 +364,18 @@ vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
     end))
   end,
 })
+
+-- Save like RubyMine, when leaving nvim for another pane or application.
+-- Only files that are in the last commit, so not a commit message or a file outside git.
+vim.api.nvim_create_autocmd('FocusLost', {
+  callback = function()
+    for buffer in pairs(committed) do
+      if vim.api.nvim_buf_is_valid(buffer) and vim.bo[buffer].modified then
+        vim.api.nvim_buf_call(buffer, function()
+          vim.cmd('silent! update')
+        end)
+      end
+    end
+  end,
+  nested = true, -- Let the events of a save happen, as they do for ":w"
+})
