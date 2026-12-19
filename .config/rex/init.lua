@@ -176,6 +176,9 @@ rex.action{
     if not chosen then return end
     -- session.select takes no pane, so focus it on the server first.
     rex.session.focus_block{ session_id = tabs[chosen].session_id, block_id = chosen }
+    -- Let the list close first, or the app shows the tab with no pane to
+    -- type in. 0.1 seconds is too short.
+    rex.exec{ "sleep", "0.2" }
     rex.client.queue("session.select", tabs[chosen])
   end,
 }
