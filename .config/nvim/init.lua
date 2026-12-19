@@ -40,6 +40,7 @@ vim.keymap.set('n', 'te', ':tabedit ')
 -- Move tab
 vim.keymap.set('n', '<S-Tab>', '<Cmd>tabprevious<CR>')
 vim.keymap.set('n', '<Tab>', '<Cmd>tabnext<CR>')
+vim.keymap.set('n', '<C-i>', '<C-i>') -- Without this, nvim takes Ctrl+I as Tab
 
 -- Go to file like RubyMine
 local function select_query(window)
