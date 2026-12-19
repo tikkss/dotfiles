@@ -173,6 +173,9 @@ rex.action{
       return a.title < b.title
     end)
     local chosen = rex.ui.pick{ title = "Activity", items = items }
-    if chosen then rex.client.queue("session.select", tabs[chosen]) end
+    if not chosen then return end
+    -- session.select takes no pane, so focus it on the server first.
+    rex.session.focus_block{ session_id = tabs[chosen].session_id, block_id = chosen }
+    rex.client.queue("session.select", tabs[chosen])
   end,
 }
