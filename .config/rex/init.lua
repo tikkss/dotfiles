@@ -144,7 +144,6 @@ end
 -- The tabs to offer and where they are. It is an action of its own, so that
 -- switch_activity can run it on the server that holds the sessions.
 local function waiting_tabs(ctx)
-  local rank = { blocked = 1, done = 2, working = 3 }
   local items, tabs = {}, {}
   for _, session in ipairs(rex.call("session.list").sessions) do
     local id = session.session_id
@@ -169,10 +168,6 @@ local function waiting_tabs(ctx)
       end
     end
   end
-  table.sort(items, function(a, b)
-    if a.detail ~= b.detail then return rank[a.detail] < rank[b.detail] end
-    return a.title < b.title
-  end)
   return { items = items, tabs = tabs }
 end
 
@@ -189,23 +184,32 @@ rex.action{
   description = "Go to another tab that is blocked, done and unread, or working",
   keywords = "activity next blocked done unread",
   run = function(ctx)
-    local found
-    if ctx.server then
-      -- The sessions are on another machine. Every call from here to there
-      -- takes a moment and listing takes about 40, so let it list.
-      local reply, err = rex.server(ctx.server).call("client.action", {
-        action = "waiting_tabs", session_id = ctx.session_id, block_id = ctx.block_id,
-      })
-      if not reply then error(err, 0) end
-      found = reply.result
-    else
-      found = waiting_tabs(ctx)
+    local rank = { blocked = 1, done = 2, working = 3 }
+    local items, tabs, servers = {}, {}, {}
+    local function add(found, server)
+      for _, item in ipairs(found.items) do
+        items[#items + 1], tabs[item.id], servers[item.id] = item, found.tabs[item.id], server
+      end
     end
-    local chosen = rex.ui.pick{ title = "Activity", items = found.items }
+    if not ctx.server then add(waiting_tabs(ctx)) end
+    -- The sessions of another machine. Every call from here to there takes
+    -- a moment and listing takes about 40, so let its server list.
+    for _, server in ipairs(rex.servers()) do
+      local here = server == ctx.server
+      local reply = rex.server(server).call("client.action", {
+        action = "waiting_tabs", session_id = here and ctx.session_id or nil, block_id = here and ctx.block_id or nil,
+      })
+      if reply then add(reply.result, server) end
+    end
+    table.sort(items, function(a, b)
+      if a.detail ~= b.detail then return rank[a.detail] < rank[b.detail] end
+      return a.title < b.title
+    end)
+    local chosen = rex.ui.pick{ title = "Activity", items = items }
     if not chosen then return end
-    local tab = found.tabs[chosen]
+    local tab, host = tabs[chosen], servers[chosen] and rex.server(servers[chosen]) or rex
     -- session.select takes no pane, so focus it on the server first.
-    rex.session.focus_block{ session_id = tab.session_id, block_id = chosen }
+    host.session.focus_block{ session_id = tab.session_id, block_id = chosen }
     -- Let the list close first, or the app shows the tab with no pane to
     -- type in. 0.1 seconds is too short.
     rex.exec{ "sleep", "0.2" }
