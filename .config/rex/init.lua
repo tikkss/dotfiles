@@ -52,7 +52,9 @@ rex.bind("cmd+.", "switch_activity") -- Command+. on Mac
 bind("shift+;", "client.palette.toggle") -- :
 bind("shift+/", "client.find.open") -- ?
 -- Leave cmd+r to nvim, which runs the last tests again. The default refreshes the sessions.
-rex.unbind("cmd+r")
+-- Rex for Windows binds nothing to cmd+r, and reports unbinding it as a problem.
+local windows = package.config:sub(1, 1) == "\\" -- the directory separator
+if not windows then rex.unbind("cmd+r") end
 
 -- Claude Code: pick idle sessions that run an older version than the
 -- installed one, and type /restart into them.
