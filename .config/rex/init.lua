@@ -45,7 +45,8 @@ rex.bind("resize/q", "client.mode.exit")
 -- Session
 bind("w", "session.switch")
 -- Instead of the built-in Activity. The action is defined at the bottom.
-rex.bind("cmd+.", "switch_activity")
+rex.bind("alt+.", "switch_activity")
+rex.bind("cmd+.", "switch_activity") -- Command+. on Mac
 
 -- Misc
 bind("shift+;", "client.palette.toggle") -- :
@@ -125,7 +126,7 @@ rex.action{
 
 -- Activity: pick another tab to go to: blocked ones first, then unread done
 -- ones, then working ones, so that enter right after opening goes to the
--- tab that waits for me. Remove this and the cmd+. binding once the
+-- tab that waits for me. Remove this and its two bindings once the
 -- built-in Activity opens on that tab by itself.
 
 -- Rex does not tell which done panes are unread, so guess. An app asks for a
