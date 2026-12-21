@@ -289,17 +289,15 @@ vim.keymap.set('n', '<M-b>', go_to_declaration_or_usages)
 vim.keymap.set('n', '<D-b>', go_to_declaration_or_usages) -- Command+B on Mac
 
 -- Show changed files with their diff, to read what an agent wrote
+local go_to_first_or_last_change
 local function show_changes()
   vim.api.nvim_exec_autocmds('FocusLost', {}) -- Save as when leaving nvim, so that the list has what is on the screen
   require('fzf-lua').git_status({
     actions = {
       ['ctrl-x'] = false, -- The default throws the changes of the file away
-      ['enter'] = function(selected, opts) -- Open the file at its first changed line
+      ['enter'] = function(selected, opts) -- Open the file at its first change
         require('fzf-lua').actions.file_edit(selected, opts)
-        local file = vim.api.nvim_buf_get_name(0)
-        local diff = vim.fn.system({ 'git', '-C', vim.fs.dirname(file), 'diff', '-U0', 'HEAD', '--', file })
-        vim.fn.cursor(math.max(tonumber(diff:match('\n@@ %S+ %+(%d+)')) or 1, 1), 1)
-        vim.cmd('normal! zz')
+        go_to_first_or_last_change(true)
       end,
     },
     cwd = vim.fs.root(0, '.git'), -- The checkout of this file, which may be a worktree
@@ -428,6 +426,13 @@ local function changed_runs(buffer) -- The first and the last line of each run o
   end
   return runs
 end
+function go_to_first_or_last_change(first) -- Of a file just opened. A new file has no marks, so its top
+  read_from_git(vim.api.nvim_get_current_buf(), true) -- The marks are needed now
+  local runs = changed_runs(0)
+  local run = runs[first and 1 or #runs] or { 1 }
+  vim.fn.cursor(run[1], 1)
+  vim.cmd('normal! zz')
+end
 local function changed_files(root) -- Only those that can be opened, so not a deleted file
   -- Without renames, every entry is "XY path". A renamed file is new, as it is for the marks.
   local status = { 'git', '--no-optional-locks', 'status', '--porcelain', '-z', '-u', '--no-renames' }
@@ -450,7 +455,7 @@ local function go_to_change(forward)
   end
   if run then
     vim.cmd("normal! m'") -- Come back with Ctrl+O
-  else -- Go on to the next changed file. A new file has no marks, so it is one stop at its top.
+  else -- Go on to the next changed file
     vim.api.nvim_exec_autocmds('FocusLost', {}) -- Save, so that git knows the changes on the screen
     local root = vim.fs.root(0, '.git') -- The checkout of this file, which may be a worktree
     local files = root and changed_files(root) or {}
@@ -462,9 +467,7 @@ local function go_to_change(forward)
       return vim.notify('No more changes')
     end
     vim.cmd.edit(vim.fn.fnameescape(file))
-    read_from_git(vim.api.nvim_get_current_buf(), true) -- The marks are needed now
-    runs = changed_runs(0)
-    run = runs[forward and 1 or #runs] or { 1 }
+    return go_to_first_or_last_change(forward)
   end
   vim.fn.cursor(run[1], 1)
   vim.cmd('normal! zz')
