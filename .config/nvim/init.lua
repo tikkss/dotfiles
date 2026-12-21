@@ -290,6 +290,7 @@ vim.keymap.set('n', '<D-b>', go_to_declaration_or_usages) -- Command+B on Mac
 
 -- Show changed files with their diff, to read what an agent wrote
 local function show_changes()
+  vim.api.nvim_exec_autocmds('FocusLost', {}) -- Save as when leaving nvim, so that the list has what is on the screen
   require('fzf-lua').git_status({
     actions = {
       ['ctrl-x'] = false, -- The default throws the changes of the file away
