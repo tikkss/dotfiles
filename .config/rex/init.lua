@@ -141,47 +141,74 @@ local function seen(pane, status)
   end
 end
 
+-- The tabs to offer and where they are. It is an action of its own, so that
+-- switch_activity can run it on the server that holds the sessions.
+local function waiting_tabs(ctx)
+  local rank = { blocked = 1, done = 2, working = 3 }
+  local items, tabs = {}, {}
+  for _, session in ipairs(rex.call("session.list").sessions) do
+    local id = session.session_id
+    local windows = {}
+    -- These fail for a session that the app has not joined.
+    for _, window in ipairs((rex.session.view{ session_id = id } or {}).windows or {}) do
+      windows[window.window_id] = window
+    end
+    for _, block in ipairs((rex.session.list_blocks{ session_id = id } or {}).blocks or {}) do
+      local pane = { session_id = id, block_id = block.block_id }
+      local window = windows[block.window_id]
+      local status = ((rex.block.call(terminal, "program_status", pane) or {}).records or {})[1] or {}
+      local state = window and status.state -- a detached pane has no tab to go to
+      if state and window.focused_block_id == ctx.block_id then
+        read[pane.block_id] = status.updated_at
+      elseif state == "blocked" or state == "working" or (state == "done" and not seen(pane, status)) then
+        tabs[pane.block_id] = { session_id = id, window_id = window.window_id }
+        items[#items + 1] = {
+          id = pane.block_id, detail = state, subtitle = session.label,
+          title = (state == "done" and "⏺ " or "") .. window.label,
+        }
+      end
+    end
+  end
+  table.sort(items, function(a, b)
+    if a.detail ~= b.detail then return rank[a.detail] < rank[b.detail] end
+    return a.title < b.title
+  end)
+  return { items = items, tabs = tabs }
+end
+
+rex.action{
+  name = "waiting_tabs",
+  title = "List Waiting Tabs",
+  description = "The tabs that Switch Activity offers",
+  run = waiting_tabs,
+}
+
 rex.action{
   name = "switch_activity",
   title = "Switch Activity…",
   description = "Go to another tab that is blocked, done and unread, or working",
   keywords = "activity next blocked done unread",
   run = function(ctx)
-    local rank = { blocked = 1, done = 2, working = 3 }
-    local items, tabs = {}, {}
-    for _, session in ipairs(rex.call("session.list").sessions) do
-      local id = session.session_id
-      local windows = {}
-      for _, window in ipairs(rex.session.view{ session_id = id }.windows) do
-        windows[window.window_id] = window
-      end
-      for _, block in ipairs(rex.session.list_blocks{ session_id = id }.blocks) do
-        local pane = { session_id = id, block_id = block.block_id }
-        local window = windows[block.window_id]
-        local status = ((rex.block.call(terminal, "program_status", pane) or {}).records or {})[1] or {}
-        local state = window and status.state -- a detached pane has no tab to go to
-        if state and window.focused_block_id == ctx.block_id then
-          read[pane.block_id] = status.updated_at
-        elseif state == "blocked" or state == "working" or (state == "done" and not seen(pane, status)) then
-          tabs[pane.block_id] = { session_id = id, window_id = window.window_id }
-          items[#items + 1] = {
-            id = pane.block_id, detail = state, subtitle = session.label,
-            title = (state == "done" and "⏺ " or "") .. window.label,
-          }
-        end
-      end
+    local found
+    if ctx.server then
+      -- The sessions are on another machine. Every call from here to there
+      -- takes a moment and listing takes about 40, so let it list.
+      local reply, err = rex.server(ctx.server).call("client.action", {
+        action = "waiting_tabs", session_id = ctx.session_id, block_id = ctx.block_id,
+      })
+      if not reply then error(err, 0) end
+      found = reply.result
+    else
+      found = waiting_tabs(ctx)
     end
-    table.sort(items, function(a, b)
-      if a.detail ~= b.detail then return rank[a.detail] < rank[b.detail] end
-      return a.title < b.title
-    end)
-    local chosen = rex.ui.pick{ title = "Activity", items = items }
+    local chosen = rex.ui.pick{ title = "Activity", items = found.items }
     if not chosen then return end
+    local tab = found.tabs[chosen]
     -- session.select takes no pane, so focus it on the server first.
-    rex.session.focus_block{ session_id = tabs[chosen].session_id, block_id = chosen }
+    rex.session.focus_block{ session_id = tab.session_id, block_id = chosen }
     -- Let the list close first, or the app shows the tab with no pane to
     -- type in. 0.1 seconds is too short.
     rex.exec{ "sleep", "0.2" }
-    rex.client.queue("session.select", tabs[chosen])
+    rex.client.queue("session.select", tab)
   end,
 }
