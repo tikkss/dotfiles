@@ -415,16 +415,18 @@ vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
 })
 
 -- Go to the next or previous change, through the changed files in the order of "sg"
-local function change_starts(buffer) -- The first line of each run of marked lines
-  local starts, last = {}, -1
+local function changed_runs(buffer) -- The first and the last line of each run of marked lines
+  local runs = {}
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buffer, changes, 0, -1, {})) do
     local line = mark[2] + 1
-    if line > last + 1 then
-      starts[#starts + 1] = line
+    local run = runs[#runs]
+    if run and line <= run[2] + 1 then
+      run[2] = line
+    else
+      runs[#runs + 1] = { line, line }
     end
-    last = line
   end
-  return starts
+  return runs
 end
 local function changed_files(root) -- Only those that can be opened, so not a deleted file
   -- Without renames, every entry is "XY path". A renamed file is new, as it is for the marks.
@@ -439,14 +441,14 @@ local function changed_files(root) -- Only those that can be opened, so not a de
 end
 local function go_to_change(forward)
   local line = vim.fn.line('.')
-  local starts = change_starts(0)
-  local start
+  local runs = changed_runs(0)
+  local run
   if forward then
-    start = vim.iter(starts):find(function(first) return first > line end)
+    run = vim.iter(runs):find(function(later) return later[1] > line end)
   else
-    start = vim.iter(starts):rfind(function(first) return first < line end)
+    run = vim.iter(runs):rfind(function(earlier) return earlier[1] < line end)
   end
-  if start then
+  if run then
     vim.cmd("normal! m'") -- Come back with Ctrl+O
   else -- Go on to the next changed file. A new file has no marks, so it is one stop at its top.
     vim.api.nvim_exec_autocmds('FocusLost', {}) -- Save, so that git knows the changes on the screen
@@ -461,14 +463,99 @@ local function go_to_change(forward)
     end
     vim.cmd.edit(vim.fn.fnameescape(file))
     read_from_git(vim.api.nvim_get_current_buf(), true) -- The marks are needed now
-    starts = change_starts(0)
-    start = starts[forward and 1 or #starts] or 1
+    runs = changed_runs(0)
+    run = runs[forward and 1 or #runs] or { 1 }
   end
-  vim.fn.cursor(start, 1)
+  vim.fn.cursor(run[1], 1)
   vim.cmd('normal! zz')
 end
 vim.keymap.set('n', '<C-j>', function() go_to_change(true) end) -- One stroke, because it is pressed many times
 vim.keymap.set('n', '<C-k>', function() go_to_change(false) end) -- J and K go down and up like j and k
+
+-- Stage the change at the cursor, or unstage it when all of it is staged. The marks of a staged change are dim.
+-- A new file has no marks, so all of it is staged or unstaged.
+local function hunks_in_run(diff, run, lines, index_offset) -- As a patch that git can apply alone
+  -- The diff is from the index to the file. With "index_offset", it is from the index to the last commit.
+  local patch, found, skipped, above = {}, false, 0, 0
+  local in_run = true -- The lines before the first hunk name the file
+  for _, text in ipairs(vim.split(diff, '\n', { trimempty = true })) do
+    local from, removed, start, added = text:match('^@@ %-(%d+),?(%d*) %+(%d+),?(%d*) @@')
+    if from then
+      removed, added = tonumber(removed) or 1, tonumber(added) or 1
+      -- The lines that mark_changes marks for this hunk. The index is as many lines behind the file
+      -- as the changes above that are not staged have added.
+      local first, count, gone = tonumber(start), added, removed
+      if index_offset then
+        first, count, gone = from + index_offset, removed, added
+      end
+      first = math.max(first, 1)
+      -- It may have marked new lines higher than git has them, like a blank line among blank lines
+      while gone == 0 and run[2] < first and lines[first - 1] == lines[first + count - 1] do
+        first = first - 1
+      end
+      in_run = first <= run[2] and run[1] <= first + math.max(count, 1) - 1
+      if in_run then
+        -- git puts the hunk where its new lines start, which is higher without the hunks left out
+        text = text:gsub('%+%d+', '+' .. start - skipped, 1)
+        found = true
+      else
+        skipped = skipped + added - removed
+        above = above + (first < run[1] and added - removed or 0)
+      end
+    end
+    if in_run then
+      patch[#patch + 1] = text
+    end
+  end
+  return found and table.concat(patch, '\n') .. '\n', above
+end
+local function stage_or_unstage_change()
+  local buffer = vim.api.nvim_get_current_buf()
+  vim.cmd('silent! update') -- git reads the file, not the buffer
+  local file = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(buffer))
+  if not file then
+    return
+  end
+  if not committed[buffer] then
+    read_from_git(buffer, true) -- Make sure that the file is new, and not only just opened
+  end
+  local function git(command, stdin)
+    local words = { 'git', '-C', vim.fs.dirname(file), unpack(command) }
+    return vim.system(words, { stdin = stdin }):wait()
+  end
+  local name = vim.fs.basename(file)
+  local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
+  local result, unstaged
+  if not committed[buffer] then
+    unstaged = staged[buffer] == table.concat(lines, '\n') .. '\n'
+    result = git(unstaged and { 'restore', '--staged', '--', name } or { 'add', '--', name })
+  else
+    local line = vim.fn.line('.')
+    local run = vim.iter(changed_runs(buffer)):find(function(marked)
+      return marked[1] <= line and line <= marked[2]
+    end)
+    if not run then
+      return vim.notify('No change here')
+    end
+    local patch, above = hunks_in_run(git({ 'diff-files', '-p', '-U0', '--', name }).stdout, run, lines)
+    if not patch then -- All of the run is staged, so take it out of the index
+      local to_commit = git({ 'diff-index', '--cached', '-R', '-p', '-U0', 'HEAD', '--', name }).stdout
+      patch = hunks_in_run(to_commit, run, lines, above)
+      unstaged = true
+    end
+    if not patch then
+      return vim.notify('No change here')
+    end
+    result = git({ 'apply', '--cached', '--unidiff-zero', '-' }, patch)
+  end
+  if result.code == 0 then
+    vim.notify(unstaged and 'Unstaged' or 'Staged')
+    read_from_git(buffer, true)
+  else
+    vim.notify(vim.trim(result.stderr), vim.log.levels.ERROR)
+  end
+end
+vim.keymap.set('n', 'sa', stage_or_unstage_change)
 
 -- Save like RubyMine, when leaving nvim for another pane or application.
 -- Only files that are in the last commit, so not a commit message or a file outside git.
