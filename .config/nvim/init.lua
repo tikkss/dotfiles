@@ -433,7 +433,7 @@ function go_to_first_or_last_change(first) -- Of a file just opened. A new file 
   vim.fn.cursor(run[1], 1)
   vim.cmd('normal! zz')
 end
-local function changed_files(root) -- Only those that can be opened, so not a deleted file
+local function changed_files(root) -- Only those to read here, so not a deleted file or a binary one
   -- Without renames, every entry is "XY path". A renamed file is new, as it is for the marks.
   local status = { 'git', '--no-optional-locks', 'status', '--porcelain', '-z', '-u', '--no-renames' }
   local entries = vim.split(vim.system(status, { cwd = root }):wait().stdout, '\0', { trimempty = true })
@@ -441,7 +441,13 @@ local function changed_files(root) -- Only those that can be opened, so not a de
     return root .. '/' .. entry:sub(4)
   end, entries)
   return vim.tbl_filter(function(file)
-    return vim.fn.filereadable(file) == 1
+    if vim.fn.filereadable(file) == 0 then
+      return false
+    end
+    local handle = assert(io.open(file, 'rb'))
+    local start = handle:read(8000) or ''
+    handle:close()
+    return not start:find('\0', 1, true) -- As git does, take a file with a NUL byte near its start as binary
   end, files)
 end
 local function go_to_change(forward)
