@@ -160,3 +160,13 @@ function ide() {
   tmux send-keys C-l
 }
 
+# Ctrl+j opens nvim at the first change. In nvim, Ctrl+j goes on to the next change
+function read-changes() {
+  if [[ -z "$BUFFER" ]]; then
+    BUFFER=" nvim -c 'execute \"normal \\<C-j>\"'"
+  fi
+  zle accept-line # With a command typed, Ctrl+j runs it as before
+}
+zle -N read-changes
+bindkey "^j" read-changes
+
