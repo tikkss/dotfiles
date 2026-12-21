@@ -353,17 +353,26 @@ vim.keymap.set('n', 'sd', function()
   overlay = not overlay
   mark_changes(vim.api.nvim_get_current_buf())
 end)
+-- Read the text at the last commit again, because a commit may have been made
+local function read_committed(buffer, wait)
+  local file = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(buffer))
+  if not file or vim.bo[buffer].buftype ~= '' then
+    return
+  end
+  local show = { 'git', '-C', vim.fs.dirname(file), 'show', 'HEAD:./' .. vim.fs.basename(file) }
+  local function mark(result)
+    committed[buffer] = result.code == 0 and result.stdout or nil
+    mark_changes(buffer)
+  end
+  if wait then
+    mark(vim.system(show):wait())
+  else
+    vim.system(show, {}, vim.schedule_wrap(mark))
+  end
+end
 vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'FileChangedShellPost', 'FocusGained' }, {
-  callback = function(args) -- Read the text at the last commit again, because a commit may have been made
-    local file = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(args.buf))
-    if not file or vim.bo[args.buf].buftype ~= '' then
-      return
-    end
-    local show = { 'git', '-C', vim.fs.dirname(file), 'show', 'HEAD:./' .. vim.fs.basename(file) }
-    vim.system(show, {}, vim.schedule_wrap(function(result)
-      committed[args.buf] = result.code == 0 and result.stdout or nil
-      mark_changes(args.buf)
-    end))
+  callback = function(args)
+    read_committed(args.buf)
   end,
 })
 vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
@@ -373,6 +382,62 @@ vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
     end))
   end,
 })
+
+-- Go to the next or previous change, through the changed files in the order of "sg"
+local function change_starts(buffer) -- The first line of each run of marked lines
+  local starts, last = {}, -1
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buffer, changes, 0, -1, {})) do
+    local line = mark[2] + 1
+    if line > last + 1 then
+      starts[#starts + 1] = line
+    end
+    last = line
+  end
+  return starts
+end
+local function changed_files(root) -- Only those that can be opened, so not a deleted file
+  -- Without renames, every entry is "XY path". A renamed file is new, as it is for the marks.
+  local status = { 'git', '--no-optional-locks', 'status', '--porcelain', '-z', '-u', '--no-renames' }
+  local entries = vim.split(vim.system(status, { cwd = root }):wait().stdout, '\0', { trimempty = true })
+  local files = vim.tbl_map(function(entry)
+    return root .. '/' .. entry:sub(4)
+  end, entries)
+  return vim.tbl_filter(function(file)
+    return vim.fn.filereadable(file) == 1
+  end, files)
+end
+local function go_to_change(forward)
+  local line = vim.fn.line('.')
+  local starts = change_starts(0)
+  local start
+  if forward then
+    start = vim.iter(starts):find(function(first) return first > line end)
+  else
+    start = vim.iter(starts):rfind(function(first) return first < line end)
+  end
+  if start then
+    vim.cmd("normal! m'") -- Come back with Ctrl+O
+  else -- Go on to the next changed file. A new file has no marks, so it is one stop at its top.
+    vim.api.nvim_exec_autocmds('FocusLost', {}) -- Save, so that git knows the changes on the screen
+    local root = vim.fs.root(0, '.git') -- The checkout of this file, which may be a worktree
+    local files = root and changed_files(root) or {}
+    local here = vim.iter(files):enumerate():find(function(_, file)
+      return file == vim.api.nvim_buf_get_name(0)
+    end) or forward and 0 or #files + 1 -- From a file without changes, start at either end
+    local file = files[here + (forward and 1 or -1)]
+    if not file then
+      return vim.notify('No more changes')
+    end
+    vim.cmd.edit(vim.fn.fnameescape(file))
+    read_committed(vim.api.nvim_get_current_buf(), true) -- The marks are needed now
+    starts = change_starts(0)
+    start = starts[forward and 1 or #starts] or 1
+  end
+  vim.fn.cursor(start, 1)
+  vim.cmd('normal! zz')
+end
+vim.keymap.set('n', '<C-j>', function() go_to_change(true) end) -- One stroke, because it is pressed many times
+vim.keymap.set('n', '<C-k>', function() go_to_change(false) end) -- J and K go down and up like j and k
 
 -- Save like RubyMine, when leaving nvim for another pane or application.
 -- Only files that are in the last commit, so not a commit message or a file outside git.
