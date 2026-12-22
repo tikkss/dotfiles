@@ -318,6 +318,9 @@ vim.api.nvim_set_hl(0, 'Removed', { fg = '#DA4938' })
 vim.api.nvim_set_hl(0, 'AddedStaged', { fg = '#5E6A3E' }) -- The same colors, half way to the background
 vim.api.nvim_set_hl(0, 'ChangedStaged', { fg = '#445968' })
 vim.api.nvim_set_hl(0, 'RemovedStaged', { fg = '#75342C' })
+-- The backgrounds of DiffAdd and DiffDelete, two fifths of the way to the green and red above
+vim.api.nvim_set_hl(0, 'AddedText', { fg = '#E6E1DC', bg = '#4E7531' })
+vim.api.nvim_set_hl(0, 'RemovedText', { fg = '#E6E1DC', bg = '#941D16', bold = true })
 local function changed_hunks(old, lines, cursor)
   local now = table.concat(lines, '\n') .. '\n'
   -- "linematch" tells changed lines from new lines that are next to them
@@ -333,6 +336,39 @@ local function changed_hunks(old, lines, cursor)
     hunk.last = hunk.first + math.max(added, 1) - 1
   end
   return hunks
+end
+-- The parts that differ between a line of the last commit and the line that it became, as byte columns
+local function changed_parts(old_line, new_line)
+  local function ink(text) -- Blanks do not count, because lines with nothing else in common share them too
+    return #text:gsub('%s+', '')
+  end
+  local sides, changed, total = {}, 0, 0
+  for side, line in ipairs({ old_line, new_line }) do
+    -- Compare by words, one on each line: a name, a word of Japanese as "w" moves over it, or any other character
+    local words = line:gsub('[%w_]+', '%0\n'):gsub('[^%w_\n\128-\255]', '%0\n'):gsub('[\128-\255]+', function(text)
+      return table.concat(vim.fn.split(text, [[\<\|\>]]), '\n') .. '\n'
+    end)
+    local ends = { [0] = 0 } -- The column where each word ends
+    for word in words:gmatch('[^\n]*\n') do
+      ends[#ends + 1] = ends[#ends] + #word - 1
+    end
+    sides[side] = { line = line, words = words, ends = ends, parts = {} }
+    total = total + ink(line)
+  end
+  for _, hunk in ipairs(vim.text.diff(sides[1].words, sides[2].words, { result_type = 'indices' })) do
+    for side, of in ipairs(sides) do
+      local start, count = hunk[side * 2 - 1], hunk[side * 2]
+      if count > 0 then
+        local part = { of.ends[start - 1], of.ends[start + count - 1] }
+        of.parts[#of.parts + 1] = part
+        changed = changed + ink(of.line:sub(part[1] + 1, part[2]))
+      end
+    end
+  end
+  if changed * 2 > total then -- Mostly another line, where the few words that are the same mean nothing
+    return {}, {}
+  end
+  return sides[1].parts, sides[2].parts
 end
 local function mark_changes(buffer)
   if not vim.api.nvim_buf_is_valid(buffer) then
@@ -352,15 +388,35 @@ local function mark_changes(buffer)
     local from, removed, start, added = unpack(hunk)
     local sign = added == 0 and { '▁', 'Removed' } or removed == 0 and { '█', 'Added' } or { '█', 'Changed' }
     for line = hunk.first, hunk.last do
-      local line_hl = overlay and added > 0 and 'DiffAdd' or nil
       local sign_hl = sign[2] .. (unstaged[line] and '' or 'Staged')
-      local mark = { line_hl_group = line_hl, sign_hl_group = sign_hl, sign_text = sign[1] }
+      local mark = { sign_hl_group = sign_hl, sign_text = sign[1] }
       vim.api.nvim_buf_set_extmark(buffer, changes, line - 1, 0, mark)
+    end
+    if overlay and added > 0 then
+      -- Not "line_hl_group", which would hide the color of the changed parts
+      local mark = { end_row = hunk.last, hl_eol = true, hl_group = 'DiffAdd', priority = vim.hl.priorities.user }
+      vim.api.nvim_buf_set_extmark(buffer, changes, hunk.first - 1, 0, mark)
     end
     if overlay and removed > 0 then
       local gone = {}
-      for line = from, from + removed - 1 do
-        gone[#gone + 1] = { { old[line], 'DiffDelete' } }
+      for index = 0, removed - 1 do
+        local old_line, row = old[from + index], start + index - 1
+        local old_parts, new_parts = {}, {}
+        if index < added then -- "linematch" has put a changed line beside the line that it was
+          old_parts, new_parts = changed_parts(old_line, lines[row + 1])
+        end
+        for _, part in ipairs(new_parts) do
+          local mark = { end_col = part[2], hl_group = 'AddedText' }
+          vim.api.nvim_buf_set_extmark(buffer, changes, row, part[1], mark)
+        end
+        local texts, column = {}, 0
+        for _, part in ipairs(old_parts) do
+          texts[#texts + 1] = { old_line:sub(column + 1, part[1]), 'DiffDelete' }
+          texts[#texts + 1] = { old_line:sub(part[1] + 1, part[2]), 'RemovedText' }
+          column = part[2]
+        end
+        texts[#texts + 1] = { old_line:sub(column + 1), 'DiffDelete' }
+        gone[#gone + 1] = texts
       end
       local above = added > 0 or start == 0 -- Lines that are only removed were below this line
       local mark = { virt_lines = gone, virt_lines_above = above }
