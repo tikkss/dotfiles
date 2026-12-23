@@ -1,6 +1,7 @@
 vim.pack.add({
   'https://github.com/ibhagwan/fzf-lua',
   'https://github.com/nvim-tree/nvim-web-devicons',
+  'https://github.com/vim-test/vim-test',
 })
 
 vim.cmd.colorscheme('railscasts')

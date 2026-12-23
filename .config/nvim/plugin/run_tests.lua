@@ -1,11 +1,4 @@
 -- Run tests like RubyMine, with vim-test.
--- My clone has the runner of test-unit, until vim-test itself has it.
-local vim_test = vim.fn.expand('~/src/github.com/vim-test/vim-test')
-if vim.fn.isdirectory(vim_test) == 0 then
-  return -- This machine has no clone
-end
-vim.opt.runtimepath:prepend(vim_test)
-vim.cmd.source(vim_test .. '/plugin/test.vim')
 
 vim.g['test#ruby#bundle_exec'] = 0 -- The tests find lib/ by themselves, and the gems may not be installed for Bundler
 

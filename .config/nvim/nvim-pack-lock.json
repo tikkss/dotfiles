@@ -7,6 +7,10 @@
     "nvim-web-devicons": {
       "rev": "a4ae0b8c865d28e45eb364168ec0548cc54ab82b",
       "src": "https://github.com/nvim-tree/nvim-web-devicons"
+    },
+    "vim-test": {
+      "rev": "d542dfb3f2092434a8a9fd33a719c3554a35398e",
+      "src": "https://github.com/vim-test/vim-test"
     }
   }
 }
