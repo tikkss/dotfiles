@@ -220,9 +220,8 @@ rex.action{
   end,
 }
 
--- Zen: show only the focused pane, in full screen and in a larger font, without
--- the toolbar and the pane headers. The same key brings them back.
-local zen_font_steps = 2
+-- Zen: show only the focused pane, without the toolbar and the pane headers.
+-- The same key brings them back.
 -- A pane that is still wide gets padding on both sides, down to this many
 -- columns: nvim can put its 120 columns in the middle of a window of no more
 -- than 214.
@@ -243,14 +242,15 @@ local zen_settings = windows and {
 rex.action{
   name = "zen",
   title = "Toggle Zen",
-  description = "Show only the focused pane, in full screen",
-  keywords = "zen distraction free full screen",
+  description = "Show only the focused pane",
+  keywords = "zen distraction free",
   args = { on = "boolean?" },
   run = function(ctx, args)
     local on = args.on
     if on == nil then on = not zen end
     rex.session.zoom_block{ block_id = ctx.block_id, zoom = on }
     if on == zen then return end
+    local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
     -- Ask the app at once, so that the pane has its new size before it is
     -- measured. If the app refuses, ask it to do the rest after this action.
     local at_once = true
@@ -267,18 +267,12 @@ rex.action{
     for _, setting in ipairs({ zen_settings.toolbar, zen_settings.headers }) do
       ask(setting[1], { value = setting[on and 2 or 3] })
     end
-    -- Rex can only step the font size and switch the full screen, so they
-    -- come back as they were only when nothing else has changed them since.
-    for _ = 1, zen_font_steps do
-      ask(on and "client.font.increase" or "client.font.decrease")
-    end
-    ask("client.window.fullscreen.toggle")
     if on and at_once then
-      -- Until the window is in full screen
-      rex.exec(windows and { "powershell", "-NoProfile", "-Command", "Start-Sleep 1" } or { "sleep", "1" })
-      local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
+      -- Until the pane has its new size
+      rex.exec(windows and { "powershell", "-NoProfile", "-Command", "Start-Sleep 1" } or { "sleep", "0.5" })
       local size = rex.block.call(terminal, "size", pane) or {}
       local spare = (size.columns or 0) - zen_columns
+      rex.log("zen: " .. tostring(size.columns) .. " columns of " .. tostring(size.cell_width_px) .. " px")
       if spare > 0 then
         zen_padding = math.floor(spare / 2) * size.cell_width_px
         ask(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
