@@ -221,7 +221,7 @@ rex.action{
 }
 
 -- Zen: show only the focused pane, in full screen and in a larger font, without
--- the toolbar, the pane headers and the sidebar. The same key brings them back.
+-- the toolbar and the pane headers. The same key brings them back.
 local zen_font_steps = 2
 -- A pane that is still wide gets padding on both sides, down to this many
 -- columns: nvim can put its 120 columns in the middle of a window of no more
@@ -240,24 +240,6 @@ local zen_settings = windows and {
   padding = "client.setting.interface.pane_padding.horizontal",
 }
 
--- The pane has its new size only after zen has run, so this is an action of
--- its own, which zen asks the app to run last.
-rex.action{
-  name = "zen_pad",
-  title = "Pad Zen Pane",
-  description = "Put padding on both sides of a wide pane",
-  run = function(ctx)
-    rex.sleep(1) -- Until the window is in full screen
-    local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
-    local size = rex.block.call(terminal, "size", pane) or {}
-    local spare = (size.columns or 0) - zen_columns
-    if spare > 0 then
-      zen_padding = math.floor(spare / 2) * size.cell_width_px
-      rex.client.queue(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
-    end
-  end,
-}
-
 rex.action{
   name = "zen",
   title = "Toggle Zen",
@@ -269,21 +251,40 @@ rex.action{
     if on == nil then on = not zen end
     rex.session.zoom_block{ block_id = ctx.block_id, zoom = on }
     if on == zen then return end
+    -- Ask the app at once, so that the pane has its new size before it is
+    -- measured. If the app refuses, ask it to do the rest after this action.
+    local at_once = true
+    local function ask(name, values)
+      if at_once then
+        local _, err = rex.client.perform{ action = name, args = values }
+        if err ~= nil then
+          rex.log("zen: " .. name .. ": " .. tostring(err))
+          at_once = false
+        end
+      end
+      if not at_once then rex.client.queue(name, values) end
+    end
     for _, setting in ipairs({ zen_settings.toolbar, zen_settings.headers }) do
-      rex.client.queue(setting[1], { value = setting[on and 2 or 3] })
+      ask(setting[1], { value = setting[on and 2 or 3] })
     end
-    -- Rex can only step the font size and switch the sidebar and the full
-    -- screen, so they come back as they were only when nothing else has
-    -- changed them since.
+    -- Rex can only step the font size and switch the full screen, so they
+    -- come back as they were only when nothing else has changed them since.
     for _ = 1, zen_font_steps do
-      rex.client.queue(on and "client.font.increase" or "client.font.decrease")
+      ask(on and "client.font.increase" or "client.font.decrease")
     end
-    rex.client.queue("client.sidebar.toggle")
-    rex.client.queue("client.window.fullscreen.toggle")
-    if on then
-      pcall(rex.client.queue, "zen_pad")
-    elseif zen_padding > 0 then
-      rex.client.queue(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
+    ask("client.window.fullscreen.toggle")
+    if on and at_once then
+      -- Until the window is in full screen
+      rex.exec(windows and { "powershell", "-NoProfile", "-Command", "Start-Sleep 1" } or { "sleep", "1" })
+      local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
+      local size = rex.block.call(terminal, "size", pane) or {}
+      local spare = (size.columns or 0) - zen_columns
+      if spare > 0 then
+        zen_padding = math.floor(spare / 2) * size.cell_width_px
+        ask(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
+      end
+    elseif not on and zen_padding > 0 then
+      ask(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
       zen_padding = 0
     end
     zen = on
