@@ -226,7 +226,6 @@ rex.action{
 -- columns: nvim can put its 120 columns in the middle of a window of no more
 -- than 214.
 local zen_columns = 200
-local zen = false
 local zen_padding = 0
 -- Rex for Windows names the settings differently, and cannot reset one.
 local zen_settings = windows and {
@@ -246,10 +245,14 @@ rex.action{
   keywords = "zen distraction free",
   args = { on = "boolean?" },
   run = function(ctx, args)
+    -- Zen is on while the pane is zoomed. Rex keeps that, so the key still
+    -- turns zen off after the config has been loaded again.
     local on = args.on
-    if on == nil then on = not zen end
+    if on == nil then
+      local zoomed = '"zoomed_block_id":"' .. ctx.block_id .. '"'
+      on = not rex.json.encode(rex.session.view{} or {}):find(zoomed, 1, true)
+    end
     rex.session.zoom_block{ block_id = ctx.block_id, zoom = on }
-    if on == zen then return end
     -- nvim has a zen of its own, which puts the code in the middle. It takes
     -- F13 to turn it on and F14 to turn it off. Its title tells that it is
     -- nvim, also on WSL, where Rex does not see the processes.
@@ -268,14 +271,13 @@ rex.action{
       rex.exec(windows and { "powershell", "-NoProfile", "-Command", "Start-Sleep 1" } or { "sleep", "0.5" })
       local size = rex.block.call(terminal, "size", pane) or {}
       local spare = (size.columns or 0) - zen_columns
-      if spare > 0 then
+      if spare > 0 and zen_padding == 0 then
         zen_padding = math.floor(spare / 2) * size.cell_width_px
         rex.client.queue(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
       end
-    elseif zen_padding > 0 then
+    elseif zen_padding > 0 or not windows then
       rex.client.queue(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
       zen_padding = 0
     end
-    zen = on
   end,
 }
