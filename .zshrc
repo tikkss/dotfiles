@@ -147,6 +147,25 @@ zle -N history-fzf
 bindkey "^r" history-fzf
 
 function ide() {
+  if [[ -z "$TMUX" && -n "$REX_BLOCK" ]]; then
+    local left=$(rex split -b "$REX_BLOCK" --split=below --ratio 30 --focus=false)
+    local middle=$(rex split -b "$left" --split=right --ratio 66 --focus=false)
+    local right=$(rex split -b "$middle" --split=right --ratio 50 --focus=false)
+
+    local pane
+    for pane in "$left" "$middle" "$right"; do
+      rex send-key -b "$pane" ctrl+l
+    done
+    clear
+
+    # Autobalance Splits evens out the top and the bottom. Move the border
+    # back after it has, or it evens them out again.
+    sleep 0.5
+    rex api call -s "$REX_BLOCK" session.resize_pane \
+      "{\"direction\":\"vertical\",\"before_block_id\":\"$REX_BLOCK\",\"after_block_id\":\"$left\",\"ratio\":0.7}" > /dev/null
+    return
+  fi
+
   tmux split-window -v -l 30%
   tmux split-window -h -l 66%
   tmux split-window -h -l 50%
