@@ -148,21 +148,29 @@ bindkey "^r" history-fzf
 
 function ide() {
   if [[ -z "$TMUX" && -n "$REX_BLOCK" ]]; then
-    local left=$(rex split -b "$REX_BLOCK" --split=below --ratio 30 --focus=false)
-    local middle=$(rex split -b "$left" --split=right --ratio 66 --focus=false)
-    local right=$(rex split -b "$middle" --split=right --ratio 50 --focus=false)
+    # Rex for Windows opens PowerShell, so ask for zsh in WSL there
+    local options="\"cwd\":\"$PWD\""
+    if [[ -n "$WSL_DISTRO_NAME" ]]; then
+      options="\"shell\":\"none\",\"command\":[\"wsl.exe\",\"--distribution\",\"$WSL_DISTRO_NAME\",\"--cd\",\"$PWD\",\"--exec\",\"zsh\",\"-l\"]"
+    fi
+    # \f is ctrl+l, which clears the screen
+    local pane="{\"block\":{\"flavor\":\"com.superlogical.terminal.shell\",\"options\":{$options,\"initial_input\":\"\\f\"}}}"
+    local panes="{\"split\":{\"direction\":\"horizontal\",\"ratio\":0.34,\"before\":$pane,\"after\":{\"split\":{\"direction\":\"horizontal\",\"before\":$pane,\"after\":$pane}}}}"
 
-    local pane
-    for pane in "$left" "$middle" "$right"; do
-      rex send-key -b "$pane" ctrl+l
-    done
+    # One call makes the three panes, because each rex.exe takes a while in WSL
+    local made=$(rex api call -s "$REX_BLOCK" session.new_split \
+      "{\"anchor_id\":\"$REX_BLOCK\",\"direction\":\"vertical\",\"side\":\"after\",\"ratio\":0.7,\"layout\":$panes}")
     clear
 
     # Autobalance Splits evens out the top and the bottom. Move the border
     # back after it has, or it evens them out again.
-    sleep 0.5
-    rex api call -s "$REX_BLOCK" session.resize_pane \
-      "{\"direction\":\"vertical\",\"before_block_id\":\"$REX_BLOCK\",\"after_block_id\":\"$left\",\"ratio\":0.7}" > /dev/null
+    if [[ "$made" =~ '"block_ids": *\[ *"([^"]+)"' ]]; then
+      {
+        sleep 0.5
+        rex api call -s "$REX_BLOCK" session.resize_pane \
+          "{\"direction\":\"vertical\",\"before_block_id\":\"$REX_BLOCK\",\"after_block_id\":\"$match[1]\",\"ratio\":0.7}" > /dev/null
+      } &!
+    fi
     return
   fi
 
