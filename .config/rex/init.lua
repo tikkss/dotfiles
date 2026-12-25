@@ -250,7 +250,15 @@ rex.action{
     if on == nil then on = not zen end
     rex.session.zoom_block{ block_id = ctx.block_id, zoom = on }
     if on == zen then return end
+    -- nvim has a zen of its own, which puts the code in the middle. It takes
+    -- F13 to turn it on and F14 to turn it off. Its title tells that it is
+    -- nvim, also on WSL, where Rex does not see the processes.
     local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
+    local title = (rex.block.call(terminal, "title", pane) or {}).title or ""
+    if title:find(" %- Nvim$") then
+      local key = { session_id = ctx.session_id, block_id = ctx.block_id, data = on and "\27[25~" or "\27[26~" }
+      rex.block.call(terminal, "write", key)
+    end
     -- Ask the app at once, so that the pane has its new size before it is
     -- measured. If the app refuses, ask it to do the rest after this action.
     local at_once = true
