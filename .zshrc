@@ -47,6 +47,8 @@ bindkey \^U backward-kill-line
 setopt hist_ignore_space
 
 alias g=git
+# Keep the messages of git in English
+alias git="LC_MESSAGES=C git"
 alias ll="ls -al --color=auto"
 alias ls="ls --color=auto"
 
