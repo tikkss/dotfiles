@@ -223,9 +223,9 @@ rex.action{
 -- Zen: show only the focused pane, without the toolbar and the pane headers.
 -- The same key brings them back.
 -- A pane that is still wide gets padding on both sides, down to this many
--- columns: nvim can put its 120 columns in the middle of a window of no more
--- than 214.
-local zen_columns = 200
+-- columns: nvim can put its 100 columns in the middle of a window of no more
+-- than 194.
+local zen_columns = 190
 local zen_padding = 0
 -- Rex for Windows names the settings differently, and cannot reset one.
 local zen_settings = windows and {

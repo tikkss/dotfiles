@@ -54,7 +54,7 @@ vim.keymap.set('n', '<C-i>', '<C-i>') -- Without this, nvim takes Ctrl+I as Tab
 
 -- Show only the code, in the middle of each window, like the Distraction Free Mode of RubyMine.
 -- Blanks on the left of the signs put it there. The lines are not wrapped, so the right needs nothing.
-local zen_width = 120 -- The right margin of RubyMine
+local zen_width = 100 -- Most lines are shorter than 120, the right margin of RubyMine, so with that the code looks left of the middle
 local zen -- The options to put back, while it is on
 -- nvim draws no more than 47 columns on the left of the text. Where the windows are wider than the code and
 -- 47 columns on both sides, a blank window on each side of the tab takes the rest.
