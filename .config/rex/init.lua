@@ -51,6 +51,7 @@ rex.bind("cmd+.", "switch_activity") -- Command+. on Mac
 -- Misc
 bind("shift+;", "client.palette.toggle") -- :
 bind("shift+/", "client.find.open") -- ?
+bind("shift+z", "zen") -- Z. The action is defined at the bottom.
 -- Leave cmd+r to nvim, which runs the last tests again. The default refreshes the sessions.
 -- Rex for Windows binds nothing to cmd+r, and reports unbinding it as a problem.
 local windows = package.config:sub(1, 1) == "\\" -- the directory separator
@@ -216,5 +217,75 @@ rex.action{
     -- type in. 0.1 seconds is too short.
     rex.exec{ "sleep", "0.2" }
     rex.client.queue("session.select", tab)
+  end,
+}
+
+-- Zen: show only the focused pane, in full screen and in a larger font, without
+-- the toolbar, the pane headers and the sidebar. The same key brings them back.
+local zen_font_steps = 2
+-- A pane that is still wide gets padding on both sides, down to this many
+-- columns: nvim can put its 120 columns in the middle of a window of no more
+-- than 214.
+local zen_columns = 200
+local zen = false
+local zen_padding = 0
+-- Rex for Windows names the settings differently, and cannot reset one.
+local zen_settings = windows and {
+  toolbar = { "client.setting.toolbar_behavior", "hidden", "always" },
+  headers = { "client.setting.pane_header_visibility", "never", "always" },
+  padding = "client.setting.pane_padding_x",
+} or {
+  toolbar = { "client.setting.interface.toolbar.auto_hide_toolbar", "hidden", "always_show" },
+  headers = { "client.setting.interface.panes.headers", "hidden", "always_show" },
+  padding = "client.setting.interface.pane_padding.horizontal",
+}
+
+-- The pane has its new size only after zen has run, so this is an action of
+-- its own, which zen asks the app to run last.
+rex.action{
+  name = "zen_pad",
+  title = "Pad Zen Pane",
+  description = "Put padding on both sides of a wide pane",
+  run = function(ctx)
+    rex.sleep(1) -- Until the window is in full screen
+    local pane = { session_id = ctx.session_id, block_id = ctx.block_id }
+    local size = rex.block.call(terminal, "size", pane) or {}
+    local spare = (size.columns or 0) - zen_columns
+    if spare > 0 then
+      zen_padding = math.floor(spare / 2) * size.cell_width_px
+      rex.client.queue(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
+    end
+  end,
+}
+
+rex.action{
+  name = "zen",
+  title = "Toggle Zen",
+  description = "Show only the focused pane, in full screen",
+  keywords = "zen distraction free full screen",
+  args = { on = "boolean?" },
+  run = function(ctx, args)
+    local on = args.on
+    if on == nil then on = not zen end
+    rex.session.zoom_block{ block_id = ctx.block_id, zoom = on }
+    if on == zen then return end
+    for _, setting in ipairs({ zen_settings.toolbar, zen_settings.headers }) do
+      rex.client.queue(setting[1], { value = setting[on and 2 or 3] })
+    end
+    -- Rex can only step the font size and switch the sidebar and the full
+    -- screen, so they come back as they were only when nothing else has
+    -- changed them since.
+    for _ = 1, zen_font_steps do
+      rex.client.queue(on and "client.font.increase" or "client.font.decrease")
+    end
+    rex.client.queue("client.sidebar.toggle")
+    rex.client.queue("client.window.fullscreen.toggle")
+    if on then
+      pcall(rex.client.queue, "zen_pad")
+    elseif zen_padding > 0 then
+      rex.client.queue(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
+      zen_padding = 0
+    end
+    zen = on
   end,
 }
