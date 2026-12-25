@@ -322,6 +322,13 @@ vim.api.nvim_set_hl(0, 'RemovedStaged', { fg = '#75342C' })
 -- The backgrounds of DiffAdd and DiffDelete, two fifths of the way to the green and red above
 vim.api.nvim_set_hl(0, 'AddedText', { fg = '#E6E1DC', bg = '#4E7531' })
 vim.api.nvim_set_hl(0, 'RemovedText', { fg = '#E6E1DC', bg = '#941D16', bold = true })
+-- Compare without the line ends of Windows, which say nothing about what was changed. git has them in
+-- a file that was committed with them, and nvim leaves them in the lines of a file that has both kinds.
+local function lines_of(buffer)
+  return vim.tbl_map(function(line)
+    return (line:gsub('\r$', ''))
+  end, vim.api.nvim_buf_get_lines(buffer, 0, -1, false))
+end
 local function changed_hunks(old, lines, cursor)
   local now = table.concat(lines, '\n') .. '\n'
   -- "linematch" tells changed lines from new lines that are next to them
@@ -376,7 +383,7 @@ local function mark_changes(buffer)
     return
   end
   vim.api.nvim_buf_clear_namespace(buffer, changes, 0, -1)
-  local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
+  local lines = lines_of(buffer)
   local old = vim.split(committed[buffer] or '', '\n')
   local cursor = buffer == vim.api.nvim_get_current_buf() and vim.fn.line('.') or #lines
   local unstaged = {} -- The lines with a change that "git add" has not taken
@@ -439,12 +446,19 @@ local function read_from_git(buffer, wait)
   local cat = { 'git', '-C', vim.fs.dirname(file), 'cat-file', '--batch' }
   local name = './' .. vim.fs.basename(file) .. '\n'
   local function mark(result)
+    if not vim.api.nvim_buf_is_valid(buffer) then
+      return
+    end
     local output, position = result.stdout, 1
     local function next_text() -- "ID blob SIZE", the text and a line end. Without the text, "NAME missing"
       local header_end = output:find('\n', position, true) or #output
       local size = tonumber(output:sub(position, header_end):match(' blob (%d+)\n$'))
       position = header_end + 1 + (size and size + 1 or 0)
-      return size and output:sub(header_end + 1, header_end + size)
+      local text = size and output:sub(header_end + 1, header_end + size):gsub('\r\n', '\n') -- As lines_of
+      if text and vim.bo[buffer].bomb then -- nvim has taken the byte order mark off the first line
+        text = text:gsub('^\239\187\191', '')
+      end
+      return text
     end
     committed[buffer] = next_text()
     staged[buffer] = next_text()
@@ -590,7 +604,7 @@ local function stage_or_unstage_change()
     return vim.system(words, { stdin = stdin }):wait()
   end
   local name = vim.fs.basename(file)
-  local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
+  local lines = lines_of(buffer)
   local result, unstaged
   if not committed[buffer] then
     unstaged = staged[buffer] == table.concat(lines, '\n') .. '\n'
