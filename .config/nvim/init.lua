@@ -54,24 +54,100 @@ vim.keymap.set('n', '<C-i>', '<C-i>') -- Without this, nvim takes Ctrl+I as Tab
 
 -- Show only the code, in the middle of each window, like the Distraction Free Mode of RubyMine.
 -- Blanks on the left of the signs put it there. The lines are not wrapped, so the right needs nothing.
--- Nothing is opened for it, so the windows stay as they are, and so does every key.
 local zen_width = 120 -- The right margin of RubyMine
 local zen -- The options to put back, while it is on
-local function pad_windows()
-  for _, window in ipairs(vim.api.nvim_list_wins()) do
-    local column = ''
-    if zen and vim.bo[vim.api.nvim_win_get_buf(window)].buftype == '' then
-      local blanks = math.floor((vim.api.nvim_win_get_width(window) - zen_width) / 2) - 2 -- The signs take 2
-      -- No line numbers. nvim draws no more than 45 blanks. The color of the cursor line starts at the left edge.
-      column = "%{%v:relnum == 0 ? '%#CursorLine#' : ''%}" .. (' '):rep(math.min(math.max(blanks, 0), 45)) .. '%=%s'
+-- nvim draws no more than 47 columns on the left of the text. Where the windows are wider than the code and
+-- 47 columns on both sides, a blank window on each side of the tab takes the rest.
+local function pads_and_others(tab)
+  local pads, others = {}, {}
+  for _, window in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+    if vim.w[window].zen_pad then
+      pads[#pads + 1] = window
+    elseif vim.api.nvim_win_get_config(window).relative == '' then
+      others[#others + 1] = window
     end
-    if vim.wo[window].statuscolumn ~= column then
-      vim.wo[window].statuscolumn = column
+  end
+  return pads, others
+end
+local function side_by_side(layout) -- Are two windows beside each other? Each is narrow enough then
+  if layout[1] == 'leaf' then
+    return false, not vim.w[layout[2]].zen_pad
+  end
+  local found, parts = false, 0
+  for _, part in ipairs(layout[2]) do
+    local inside, has_window = side_by_side(part)
+    found = found or inside
+    parts = parts + (has_window and 1 or 0)
+  end
+  return found or layout[1] == 'row' and parts > 1, parts > 0
+end
+local function close_pads(tab)
+  for _, pad in ipairs((pads_and_others(tab))) do
+    pcall(vim.api.nvim_win_close, pad, true)
+  end
+end
+local function pad_windows()
+  local width = math.floor((vim.o.columns - zen_width - 2 * 47) / 2)
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    local here = tab == vim.api.nvim_get_current_tabpage()
+    local pads, others = pads_and_others(tab)
+    if not zen or here and (width < 1 or side_by_side(vim.fn.winlayout())) then
+      close_pads(tab)
+      pads = {}
+    elseif here and #pads == 0 and #others > 0 then
+      local blank = vim.api.nvim_create_buf(false, true)
+      vim.bo[blank].bufhidden = 'wipe'
+      for _, side in ipairs({ 'left', 'right' }) do
+        local pad = vim.api.nvim_open_win(blank, false, { split = side, win = -1, style = 'minimal' })
+        vim.w[pad].zen_pad = true
+        vim.wo[pad].fillchars = 'eob: ,vert: '
+        vim.wo[pad].statusline = ' '
+        vim.wo[pad].winfixbuf = true
+        vim.wo[pad].winfixwidth = true
+        pads[#pads + 1] = pad
+      end
+    end
+    for _, pad in ipairs(pads) do
+      if here and vim.api.nvim_win_get_width(pad) ~= width then
+        vim.api.nvim_win_set_width(pad, width)
+      end
+    end
+    for _, window in ipairs(others) do
+      local options = { fillchars = #pads > 0 and 'vert: ' or '', statuscolumn = '' } -- No line beside a pad
+      if zen and vim.bo[vim.api.nvim_win_get_buf(window)].buftype == '' then
+        local blanks = math.floor((vim.api.nvim_win_get_width(window) - zen_width) / 2) - 2 -- The signs take 2
+        -- No line numbers. The color of the cursor line starts at the left edge.
+        options.statuscolumn = "%{%v:relnum == 0 ? '%#CursorLine#' : ''%}" .. (' '):rep(math.min(math.max(blanks, 0), 45)) .. '%=%s'
+      end
+      for name, value in pairs(options) do
+        if vim.wo[window][name] ~= value then
+          vim.wo[window][name] = value
+        end
+      end
     end
   end
 end
 -- Also when zen is off, because nvim keeps the options that a buffer had in a window, and brings them back with it
-vim.api.nvim_create_autocmd({ 'BufWinEnter', 'WinNew', 'WinResized' }, { callback = vim.schedule_wrap(pad_windows) })
+vim.api.nvim_create_autocmd({ 'BufWinEnter', 'TabEnter', 'VimResized', 'WinClosed', 'WinNew', 'WinResized' }, {
+  callback = vim.schedule_wrap(pad_windows),
+})
+vim.api.nvim_create_autocmd('WinEnter', { -- Pass over a pad, on to the first window
+  callback = function()
+    if vim.w.zen_pad and #select(2, pads_and_others(0)) > 0 then
+      vim.cmd.wincmd('w')
+    end
+  end,
+  nested = true,
+})
+vim.api.nvim_create_autocmd({ 'QuitPre', 'WinClosed' }, { -- Do not leave the pads alone in a tab
+  callback = function(args)
+    local closing = args.event == 'QuitPre' and vim.api.nvim_get_current_win() or tonumber(args.match)
+    local _, others = pads_and_others(0)
+    if #others == 1 and others[1] == closing then
+      close_pads(0)
+    end
+  end,
+})
 local function set_zen(on)
   if on == (zen ~= nil) then
     return
