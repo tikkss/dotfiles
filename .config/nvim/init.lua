@@ -13,6 +13,7 @@ vim.o.number = true
 vim.o.shiftwidth = 2
 vim.o.signcolumn = 'yes' -- Keep room for the signs of changed lines, so that the text does not move
 vim.o.tabstop = 2
+vim.o.title = true -- Ends with "- Nvim", which tells Rex where to send the keys of zen
 vim.o.wrap = false
 
 -- Keep the history of each project apart: jumps, marks, commands, searches and registers.
@@ -71,8 +72,10 @@ local function pad_windows()
 end
 -- Also when zen is off, because nvim keeps the options that a buffer had in a window, and brings them back with it
 vim.api.nvim_create_autocmd({ 'BufWinEnter', 'WinNew', 'WinResized' }, { callback = vim.schedule_wrap(pad_windows) })
-vim.keymap.set('n', 'sz', function()
-  if zen then
+local function set_zen(on)
+  if on == (zen ~= nil) then
+    return
+  elseif zen then
     for name, value in pairs(zen) do
       vim.o[name] = value
     end
@@ -88,9 +91,13 @@ vim.keymap.set('n', 'sz', function()
   end
   pad_windows()
   if vim.env.REX_BLOCK and vim.fn.executable('rex') == 1 then -- In Rex, hide the other panes too
-    vim.system({ 'rex', 'zoom', vim.env.REX_BLOCK, zen and '--on' or '--off' })
+    vim.system({ 'rex', 'zoom', vim.env.REX_BLOCK, on and '--on' or '--off' })
   end
-end)
+end
+vim.keymap.set('n', 'sz', function() set_zen(zen == nil) end)
+-- The zen of Rex sends these keys, which no keyboard has, so that its key does both
+vim.keymap.set({ 'n', 'i', 'x', 't' }, '<F13>', function() set_zen(true) end)
+vim.keymap.set({ 'n', 'i', 'x', 't' }, '<F14>', function() set_zen(false) end)
 
 -- Go to file like RubyMine
 local function select_query(window)
