@@ -16,3 +16,8 @@ function portable_clip() {
   clip.exe
 }
 
+# Rex for Windows opens the panes of WSL, and its CLI is rex.exe only
+function rex() {
+  rex.exe "$@"
+}
+
