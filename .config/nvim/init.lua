@@ -50,6 +50,46 @@ vim.keymap.set('n', '<S-Tab>', '<Cmd>tabprevious<CR>')
 vim.keymap.set('n', '<Tab>', '<Cmd>tabnext<CR>')
 vim.keymap.set('n', '<C-i>', '<C-i>') -- Without this, nvim takes Ctrl+I as Tab
 
+-- Show only the code, in the middle of each window, like the Distraction Free Mode of RubyMine.
+-- Blanks on the left of the signs put it there. The lines are not wrapped, so the right needs nothing.
+-- Nothing is opened for it, so the windows stay as they are, and so does every key.
+local zen_width = 120 -- The right margin of RubyMine
+local zen -- The options to put back, while it is on
+local function pad_windows()
+  for _, window in ipairs(vim.api.nvim_list_wins()) do
+    local column = ''
+    if zen and vim.bo[vim.api.nvim_win_get_buf(window)].buftype == '' then
+      local blanks = math.floor((vim.api.nvim_win_get_width(window) - zen_width) / 2) - 2 -- The signs take 2
+      column = (' '):rep(math.min(math.max(blanks, 0), 45)) .. '%=%s' -- No line numbers. nvim draws no more than 45
+    end
+    if vim.wo[window].statuscolumn ~= column then
+      vim.wo[window].statuscolumn = column
+    end
+  end
+end
+-- Also when zen is off, because nvim keeps the options that a buffer had in a window, and brings them back with it
+vim.api.nvim_create_autocmd({ 'BufWinEnter', 'WinNew', 'WinResized' }, { callback = vim.schedule_wrap(pad_windows) })
+vim.keymap.set('n', 'sz', function()
+  if zen then
+    for name, value in pairs(zen) do
+      vim.o[name] = value
+    end
+    zen = nil
+  else
+    zen = {}
+    -- A window above another one keeps its status line, so draw it as the line between them
+    local hidden = { laststatus = 0, ruler = false, showtabline = 0, statusline = "%#WinSeparator#%{repeat('─', winwidth(0))}" }
+    for name, value in pairs(hidden) do
+      zen[name] = vim.o[name]
+      vim.o[name] = value
+    end
+  end
+  pad_windows()
+  if vim.env.REX_BLOCK and vim.fn.executable('rex') == 1 then -- In Rex, hide the other panes too
+    vim.system({ 'rex', 'zoom', vim.env.REX_BLOCK, zen and '--on' or '--off' })
+  end
+end)
+
 -- Go to file like RubyMine
 local function select_query(window)
   local highlight = vim.fn.matchadd('Visual', [[\%1l^> \zs.\{-}\ze\s\{2,}]])
