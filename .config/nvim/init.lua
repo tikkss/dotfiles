@@ -7,6 +7,7 @@ vim.pack.add({
 vim.cmd.colorscheme('railscasts')
 
 vim.o.colorcolumn = '+1' -- Only shown when 'textwidth' is set (e.g. gitcommit)
+vim.o.cursorline = true
 vim.o.expandtab = true
 vim.o.number = true
 vim.o.shiftwidth = 2
@@ -60,7 +61,8 @@ local function pad_windows()
     local column = ''
     if zen and vim.bo[vim.api.nvim_win_get_buf(window)].buftype == '' then
       local blanks = math.floor((vim.api.nvim_win_get_width(window) - zen_width) / 2) - 2 -- The signs take 2
-      column = (' '):rep(math.min(math.max(blanks, 0), 45)) .. '%=%s' -- No line numbers. nvim draws no more than 45
+      -- No line numbers. nvim draws no more than 45 blanks. The color of the cursor line starts at the left edge.
+      column = "%{%v:relnum == 0 ? '%#CursorLine#' : ''%}" .. (' '):rep(math.min(math.max(blanks, 0), 45)) .. '%=%s'
     end
     if vim.wo[window].statuscolumn ~= column then
       vim.wo[window].statuscolumn = column
