@@ -259,34 +259,21 @@ rex.action{
       local key = { session_id = ctx.session_id, block_id = ctx.block_id, data = on and "\27[25~" or "\27[26~" }
       rex.block.call(terminal, "write", key)
     end
-    -- Ask the app at once, so that the pane has its new size before it is
-    -- measured. If the app refuses, ask it to do the rest after this action.
-    local at_once = true
-    local function ask(name, values)
-      if at_once then
-        local _, err = rex.client.perform{ action = name, args = values }
-        if err ~= nil then
-          rex.log("zen: " .. name .. ": " .. tostring(err))
-          at_once = false
-        end
-      end
-      if not at_once then rex.client.queue(name, values) end
-    end
     for _, setting in ipairs({ zen_settings.toolbar, zen_settings.headers }) do
-      ask(setting[1], { value = setting[on and 2 or 3] })
+      rex.client.queue(setting[1], { value = setting[on and 2 or 3] })
     end
-    if on and at_once then
-      -- Until the pane has its new size
+    if on then
+      -- Until the zoomed pane is as wide as the window. Nothing else that zen
+      -- does changes its width, so it can be measured before the app is asked.
       rex.exec(windows and { "powershell", "-NoProfile", "-Command", "Start-Sleep 1" } or { "sleep", "0.5" })
       local size = rex.block.call(terminal, "size", pane) or {}
       local spare = (size.columns or 0) - zen_columns
-      rex.log("zen: " .. tostring(size.columns) .. " columns of " .. tostring(size.cell_width_px) .. " px")
       if spare > 0 then
         zen_padding = math.floor(spare / 2) * size.cell_width_px
-        ask(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
+        rex.client.queue(zen_settings.padding, windows and { increase = zen_padding } or { value = zen_padding })
       end
-    elseif not on and zen_padding > 0 then
-      ask(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
+    elseif zen_padding > 0 then
+      rex.client.queue(zen_settings.padding, windows and { decrease = zen_padding } or { reset = true })
       zen_padding = 0
     end
     zen = on
