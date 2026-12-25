@@ -626,7 +626,8 @@ local function stage_or_unstage_change()
     if not patch then
       return vim.notify('No change here')
     end
-    result = git({ 'apply', '--cached', '--unidiff-zero', '-' }, patch)
+    -- "nowarn", so that git never takes the line ends of Windows off as blanks at the end of a line
+    result = git({ 'apply', '--cached', '--unidiff-zero', '--whitespace=nowarn', '-' }, patch)
   end
   if result.code == 0 then
     vim.notify(unstaged and 'Unstaged' or 'Staged')
